@@ -26,7 +26,7 @@ public static class TvLayout
     public static int GetHomeGridColumnCount(double viewport)
     {
         if (!double.IsFinite(viewport) || viewport <= 0) viewport = 960;
-        return viewport >= 1100 ? 4 : 3;
+        return viewport >= 1100 ? 5 : 4;
     }
 
     public static double GetHomeGridCardWidth(double viewport)
@@ -34,7 +34,7 @@ public static class TvLayout
         if (viewport <= 0 || !double.IsFinite(viewport)) viewport = 960;
         var columns = GetHomeGridColumnCount(viewport);
         const double gap = 28;
-        return Math.Clamp((viewport - gap * (columns - 1)) / columns, 180, 360);
+        return Math.Clamp((viewport - gap * (columns - 1)) / columns, 140, 280);
     }
 
     public static AddonGridLayout GetAddonGridLayout(double availableWidth)

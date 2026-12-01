@@ -481,9 +481,9 @@ public sealed partial class MainPage : Page
             Windows.UI.Xaml.Automation.AutomationProperties.SetName(container, item.Name);
         if (args.Phase == 0) args.RegisterUpdateCallback(PosterContainerChanging);
         else if (ReferenceEquals(sender, MovieGrid) || ReferenceEquals(sender, TrendingMoviesGrid) ||
-                 ReferenceEquals(sender, SeriesGrid) || ReferenceEquals(sender, ContinueWatchingGrid))
+                 ReferenceEquals(sender, SeriesGrid) || ReferenceEquals(sender, DiscoverGrid) || ReferenceEquals(sender, ContinueWatchingGrid))
             FindPosterCard(container)?.SetCardWidth(
-                TvLayout.GetHomeGridCardWidth(sender.ActualWidth), ReferenceEquals(sender, ContinueWatchingGrid));
+                ReferenceEquals(sender, DiscoverGrid) ? 180 : TvLayout.GetHomeGridCardWidth(sender.ActualWidth), ReferenceEquals(sender, ContinueWatchingGrid));
 
         // Let the wrap panel handle movement between poster rows. Only the
         // first row returns to its section heading and the last row advances to
@@ -559,7 +559,7 @@ public sealed partial class MainPage : Page
         var width = shelf.ActualWidth;
         if (!double.IsFinite(width) || width <= 0) return;
 
-        var columns = width >= 1100 ? 4 : 3;
+        var columns = TvLayout.GetHomeGridColumnCount(width);
         var cardWidth = TvLayout.GetHomeGridCardWidth(width);
         var panel = FindItemsWrapGrid(shelf);
         if (panel is not null)
@@ -1154,44 +1154,13 @@ public sealed partial class MainPage : Page
         await AccountLibrarySync.SyncAsync(_accountClient, accountId, authKey, cancellationToken);
         RefreshAccountCollections();
 
-        var descriptors = (await _accountClient.GetAddonCollectionAsync(authKey, cancellationToken)).ToList();
-        var removedUrls = PrototypeSettings.GetRemovedAddonUrls(accountId);
-        var changed = descriptors.RemoveAll(item => removedUrls.Contains(item.TransportUrl.TrimEnd('/'))) > 0;
-        var urls = descriptors.Select(item => item.TransportUrl.TrimEnd('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var addon in PrototypeSettings.GetStreamAddons(accountId))
-        {
-            var url = addon.ManifestUri.AbsoluteUri;
-            if (removedUrls.Contains(url.TrimEnd('/')) || !urls.Add(url.TrimEnd('/'))) continue;
-            var manifest = await _client.GetManifestAsync(addon.ManifestUri, cancellationToken);
-            descriptors.Add(new StremioAddonDescriptor { Manifest = manifest, TransportUrl = url });
-            changed = true;
-        }
-
-        var streamAddons = new List<AddonEndpoint>();
-        foreach (var descriptor in descriptors)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!Uri.TryCreate(descriptor.TransportUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-                continue;
-            var manifest = descriptor.Manifest ?? await _client.GetManifestAsync(uri, cancellationToken);
-            var hasStreamResource = manifest.Resources.Any(resource =>
-                resource.ValueKind == System.Text.Json.JsonValueKind.String && resource.GetString() == "stream" ||
-                resource.ValueKind == System.Text.Json.JsonValueKind.Object &&
-                resource.TryGetProperty("name", out var name) && name.GetString() == "stream");
-            if (hasStreamResource) streamAddons.Add(new AddonEndpoint(manifest.Name, uri));
-        }
-
-        if (changed)
-            await _accountClient.SetAddonCollectionAsync(authKey, descriptors, cancellationToken);
-
-        PrototypeSettings.SetStreamAddons(streamAddons, accountId);
-        PrototypeSettings.ClearRemovedAddons(accountId);
+        var addonCount = await AccountAddonSync.SyncAsync(_accountClient, _client, accountId, authKey, cancellationToken);
 
         AddonUrlsBox.Text = "";
         UpdateAddonSummary();
         var profile = PrototypeSettings.GetProfileCache();
-        UpdateAccountNavigation(true, AccountEmailBox.Text, accountId, streamAddons.Count, profile?.Avatar);
-        SetAccountStatus($"Synced {streamAddons.Count} stream add-on(s) and your library with Stremio.", AccountStatus.Success);
+        UpdateAccountNavigation(true, AccountEmailBox.Text, accountId, addonCount, profile?.Avatar);
+        SetAccountStatus($"Synced {addonCount} stream add-on(s) and your library with Stremio.", AccountStatus.Success);
         DiagnosticsService.Current.Info("account", AccountStatusText.Text);
     }
 
