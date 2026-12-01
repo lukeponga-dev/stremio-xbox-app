@@ -154,30 +154,63 @@ public sealed partial class MainPage : Page
         HomeUnavailablePanel.Visibility = Visibility.Collapsed;
         try
         {
-            // Load both shelves together. Each request is still isolated inside
-            // StremioAddonClient, while this page owns cancellation and UI state.
-            var movies = _client.GetCatalogAsync("movie", cancellationToken: request.Token);
-            var series = _client.GetCatalogAsync("series", cancellationToken: request.Token);
-            await Task.WhenAll(movies, series);
+            var movies = LoadShelfAsync("movie");
+            var series = LoadShelfAsync("series");
+            var counts = await Task.WhenAll(movies, series);
             request.Token.ThrowIfCancellationRequested();
-            MovieGrid.ItemsSource = movies.Result.Take(8).ToList();
-            TrendingMoviesGrid.ItemsSource = movies.Result.Skip(8).Take(8).ToList();
-            TrendingMoviesShelf.Visibility = TrendingMoviesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            SeriesGrid.ItemsSource = series.Result.Take(12).ToList();
-            PopularSeriesShelf.Visibility = SeriesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            UpdateHomeGridColumns(ContentSurface.ActualWidth);
-            _featuredItem = movies.Result.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Background)) ?? movies.Result.FirstOrDefault() ?? series.Result.FirstOrDefault();
-            if (_featuredItem is not null)
-            {
-                FeaturedTitleText.Text = _featuredItem.Name;
-        FeaturedMetadataText.Text = string.Join("  |  ", new[] { _featuredItem.ReleaseInfo, _featuredItem.Type == "series" ? "Series" : "Movie", string.IsNullOrWhiteSpace(_featuredItem.ImdbRating) ? null : "Rating " + _featuredItem.ImdbRating }.Where(value => !string.IsNullOrWhiteSpace(value)));
-                FeaturedDescriptionText.Text = string.IsNullOrWhiteSpace(_featuredItem.Description) ? "Explore more from your configured add-ons." : _featuredItem.Description;
-                var artworkUrl = _featuredItem.Background ?? _featuredItem.Poster;
-                if (Uri.TryCreate(artworkUrl, UriKind.Absolute, out var artworkUri) && (artworkUri.Scheme == Uri.UriSchemeHttp || artworkUri.Scheme == Uri.UriSchemeHttps))
-                    FeaturedArtwork.Source = new BitmapImage(artworkUri) { DecodePixelWidth = 1600 };
-            }
-            NetworkStatusText.Text = $"Loaded {movies.Result.Count + series.Result.Count} catalog items";
+            if (counts.All(count => count < 0))
+                throw new InvalidOperationException("Both catalogs are unavailable.");
+            NetworkStatusText.Text = $"Loaded {counts.Sum(count => Math.Max(0, count))} catalog items" +
+                (counts.Any(count => count < 0) ? " · Some titles unavailable" : "");
             DiagnosticsService.Current.Info("catalog", NetworkStatusText.Text);
+
+            async Task<int> LoadShelfAsync(string type)
+            {
+                try
+                {
+                    var items = await _client.GetCatalogAsync(type, cancellationToken: request.Token);
+                    request.Token.ThrowIfCancellationRequested();
+                    if (type == "movie")
+                    {
+                        MovieGrid.ItemsSource = items.Take(8).ToList();
+                        TrendingMoviesGrid.ItemsSource = items.Skip(8).Take(8).ToList();
+                        TrendingMoviesShelf.Visibility = TrendingMoviesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                    else
+                    {
+                        SeriesGrid.ItemsSource = items.Take(12).ToList();
+                        PopularSeriesShelf.Visibility = SeriesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                    }
+                    if (type == "movie" || _featuredItem is null)
+                    {
+                        var featured = items.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Background)) ?? items.FirstOrDefault();
+                        if (featured is not null)
+                        {
+                            _featuredItem = featured;
+                            FeaturedTitleText.Text = featured.Name;
+                            FeaturedMetadataText.Text = string.Join("  |  ", new[] { featured.ReleaseInfo, featured.Type == "series" ? "Series" : "Movie", string.IsNullOrWhiteSpace(featured.ImdbRating) ? null : "Rating " + featured.ImdbRating }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                            FeaturedDescriptionText.Text = string.IsNullOrWhiteSpace(featured.Description) ? "Explore more from your configured add-ons." : featured.Description;
+                            FeaturedArtwork.Source = null;
+                            if (Uri.TryCreate(featured.Background ?? featured.Poster, UriKind.Absolute, out var artworkUri) &&
+                                (artworkUri.Scheme == Uri.UriSchemeHttp || artworkUri.Scheme == Uri.UriSchemeHttps))
+                                FeaturedArtwork.Source = new BitmapImage(artworkUri) { DecodePixelWidth = 1600 };
+                        }
+                    }
+                    UpdateHomeGridColumns(ContentSurface.ActualWidth);
+                    if (items.Count > 0)
+                    {
+                        HomeShelves.Visibility = Visibility.Visible;
+                        HomeLoadingPanel.Visibility = Visibility.Collapsed;
+                    }
+                    return items.Count;
+                }
+                catch (OperationCanceledException) when (request.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    DiagnosticsService.Current.Warn("catalog", type + " catalog: " + exception.Message);
+                    return -1;
+                }
+            }
             var empty = MovieGrid.Items.Count + TrendingMoviesGrid.Items.Count + SeriesGrid.Items.Count + ContinueWatchingGrid.Items.Count == 0;
             HomeShelves.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
             HomeUnavailablePanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
