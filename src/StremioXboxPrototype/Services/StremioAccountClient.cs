@@ -112,7 +112,7 @@ public sealed class StremioAccountClient
             var email = string.IsNullOrWhiteSpace(user.Email) ? session.Email : user.Email;
             if (!string.Equals(email, session.Email, StringComparison.OrdinalIgnoreCase))
                 SaveSession(email, session.AuthKey);
-            return new StremioAccountSession(email, session.AuthKey);
+            return new StremioAccountSession(email, session.AuthKey, user);
         }
         catch (StremioApiException exception) when (exception.IsAuthenticationFailure)
         {
@@ -130,6 +130,54 @@ public sealed class StremioAccountClient
         ThrowIfApiError(envelope.Error);
         if (envelope.Result is null) throw new InvalidDataException("Stremio add-on collection returned no result.");
         return envelope.Result.Addons;
+    }
+
+    public async Task SetAddonCollectionAsync(string authKey, IReadOnlyList<StremioAddonDescriptor> addons,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new StremioAddonCollectionSetRequest { AuthKey = authKey, Addons = addons.ToList() };
+        var envelope = await PostAsync("addonCollectionSet", request,
+            StremioJsonContext.Default.StremioAddonCollectionSetRequest,
+            StremioJsonContext.Default.StremioApiEnvelope, cancellationToken);
+        ThrowIfApiError(envelope.Error);
+    }
+
+    public async Task<IReadOnlyList<StremioLibraryItem>> GetLibraryAsync(string authKey,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new StremioDatastoreRequest { AuthKey = authKey, Collection = "libraryItem", All = true };
+        var envelope = await PostAsync("datastoreGet", request,
+            StremioJsonContext.Default.StremioDatastoreRequest,
+            StremioJsonContext.Default.StremioDatastoreEnvelope, cancellationToken);
+        ThrowIfApiError(envelope.Error);
+        if (envelope.Result is not JsonElement result || result.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return Array.Empty<StremioLibraryItem>();
+
+        JsonElement items = result;
+        if (result.ValueKind == JsonValueKind.Object)
+        {
+            if (result.TryGetProperty("items", out var itemsElement)) items = itemsElement;
+            else if (result.TryGetProperty("data", out var dataElement)) items = dataElement;
+        }
+        if (items.ValueKind != JsonValueKind.Array) return Array.Empty<StremioLibraryItem>();
+        return JsonSerializer.Deserialize(items.GetRawText(), StremioJsonContext.Default.ListStremioLibraryItem)
+            ?? new List<StremioLibraryItem>();
+    }
+
+    public async Task PutLibraryChangesAsync(string authKey, IReadOnlyList<StremioLibraryItem> changes,
+        CancellationToken cancellationToken = default)
+    {
+        if (changes.Count == 0) return;
+        var request = new StremioDatastoreRequest
+        {
+            AuthKey = authKey,
+            Collection = "libraryItem",
+            Changes = changes.ToList()
+        };
+        var envelope = await PostAsync("datastorePut", request,
+            StremioJsonContext.Default.StremioDatastoreRequest,
+            StremioJsonContext.Default.StremioDatastoreEnvelope, cancellationToken);
+        ThrowIfApiError(envelope.Error);
     }
 
     public async Task LogoutAsync(string authKey, CancellationToken cancellationToken = default)

@@ -53,9 +53,7 @@
 		<AppxBundle>Auto</AppxBundle>
 		<AppxBundlePlatforms>x64</AppxBundlePlatforms>
 
-		<AppInstallerUri>
-			C:\Users\lukeg\source\repos\stremio-xbox-prototype\stremio-xbox-prototype\src\StremioXboxPrototype\bin
-		</AppInstallerUri>
+		<AppInstallerUri>C:\Users\lukeg\source\repos\stremio-xbox-prototype\stremio-xbox-prototype\src\StremioXboxPrototype\bin</AppInstallerUri>
 
 		<HoursBetweenUpdateChecks>0</HoursBetweenUpdateChecks>
 

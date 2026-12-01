@@ -132,15 +132,16 @@ public sealed partial class MainPage : Page
         _ = LoadHomeAsync();
         _ = CheckSavedServerAsync();
         var cachedProfile = PrototypeSettings.GetProfileCache();
-        if (cachedProfile is not null) UpdateAccountNavigation(true, cachedProfile.Email, cachedProfile.Id, cachedProfile.AddonCount, cachedProfile.Avatar);
+        _isSyncing = true;
         try
         {
             var session = await _accountClient.RestoreSessionAsync();
             if (session is not null)
             {
-                AccountEmailBox.Text = session.Email;
                 SetAccountStatus($"Signed in as {session.Email}. Session verified by Stremio.", AccountStatus.Success);
-                UpdateAccountNavigation(true, session.Email, cachedProfile?.Id, cachedProfile?.AddonCount ?? 0, cachedProfile?.Avatar);
+                var user = session.User!;
+                ActivateAccount(user, session.Email, cachedProfile?.Id == user.Id ? cachedProfile.AddonCount : 0);
+                await SyncAccountAddonsAsync(session.AuthKey, user.Id, CancellationToken.None);
             }
             else
             {
@@ -150,9 +151,10 @@ public sealed partial class MainPage : Page
         }
         catch (Exception exception)
         {
-            SetAccountStatus("Saved sign-in could not be verified. Check your connection, then try Sync add-ons.", AccountStatus.Error);
-            DiagnosticsService.Current.Warn("account", "Session verification failed: " + exception.Message);
+            SetAccountStatus("Startup account sync failed. Check your connection, then try Sync add-ons.", AccountStatus.Error);
+            DiagnosticsService.Current.Warn("account", "Startup account sync failed: " + exception.Message);
         }
+        finally { _isSyncing = false; }
     }
 
     private async Task LoadHomeAsync()
@@ -656,7 +658,12 @@ public sealed partial class MainPage : Page
             Grid.SetRow(button, compactSearch ? 1 : 0);
             button.Margin = new Thickness(compactSearch ? 8 : 10, compactSearch ? 8 : 0, 0, 0);
         }
-        DiscoverBrowseActions.Orientation = compactSearch ? Orientation.Vertical : Orientation.Horizontal;
+        var stackCollections = contentWidth < 620;
+        DiscoverBrowseActions.RowSpacing = stackCollections ? 16 : 0;
+        Grid.SetColumnSpan(DiscoverMovieCollectionButton, stackCollections ? 2 : 1);
+        Grid.SetColumn(DiscoverSeriesCollectionButton, stackCollections ? 0 : 1);
+        Grid.SetColumnSpan(DiscoverSeriesCollectionButton, stackCollections ? 2 : 1);
+        Grid.SetRow(DiscoverSeriesCollectionButton, stackCollections ? 1 : 0);
         SearchKeyboardPanel.MaxHeight = Math.Max(90, Math.Min(260, height * 0.34));
 
         // The hero remains prominent without consuming the entire short window.
@@ -787,6 +794,8 @@ public sealed partial class MainPage : Page
 
     private async void SaveAddons(object sender, RoutedEventArgs e)
     {
+        if (_isSyncing) return;
+        var accountId = PrototypeSettings.ActiveAccountId;
         var input = AddonUrlsBox.Text.Trim();
         if (input.Length == 0)
         {
@@ -834,6 +843,8 @@ public sealed partial class MainPage : Page
                 AddonSaveStatus.Text = "No valid stream add-ons found. Your saved add-ons have been kept. See Diagnostics.";
                 return;
             }
+            if (_isSyncing || accountId != PrototypeSettings.ActiveAccountId) return;
+            foreach (var addon in accepted) PrototypeSettings.ClearRemovedAddon(addon.ManifestUri.AbsoluteUri);
             var existing = PrototypeSettings.GetStreamAddons();
             var combined = existing.Concat(accepted)
                 .GroupBy(addon => addon.ManifestUri.AbsoluteUri, StringComparer.OrdinalIgnoreCase)
@@ -1015,22 +1026,26 @@ public sealed partial class MainPage : Page
 
     private async void SignInAndSync(object sender, RoutedEventArgs e)
     {
+        if (_isSyncing) return;
         if (string.IsNullOrWhiteSpace(AccountEmailBox.Text) || string.IsNullOrEmpty(AccountPasswordBox.Password))
         {
             SetAccountStatus("Enter your Stremio email and password.", AccountStatus.Error);
             return;
         }
 
+        _isSyncing = true;
         BeginRequest("Signing in to Stremio...");
+        var request = _request!;
+        var cancellationToken = request.Token;
         try
         {
-            var login = await _accountClient.LoginAsync(AccountEmailBox.Text, AccountPasswordBox.Password, _request!.Token);
+            var login = await _accountClient.LoginAsync(AccountEmailBox.Text, AccountPasswordBox.Password, cancellationToken);
             AccountPasswordBox.Password = "";
-            UpdateAccountNavigation(true, login.User?.Email ?? AccountEmailBox.Text, login.User?.Id, 0, login.User?.Avatar);
-            SetAccountStatus($"Signed in as {login.User?.Email ?? AccountEmailBox.Text}. Syncing add-ons...", AccountStatus.Neutral);
-            _isSyncing = true;
+            var user = await VerifyLoginUserAsync(login, cancellationToken);
+            ActivateAccount(user, string.IsNullOrWhiteSpace(user.Email) ? AccountEmailBox.Text : user.Email);
+            SetAccountStatus($"Signed in as {AccountEmailBox.Text}. Syncing account...", AccountStatus.Neutral);
             SyncAddonsButton.IsEnabled = false;
-            await SyncAccountAddonsAsync(login.AuthKey, _request.Token);
+            await SyncAccountAddonsAsync(login.AuthKey, user.Id, cancellationToken);
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
@@ -1039,12 +1054,16 @@ public sealed partial class MainPage : Page
             SetAccountStatus("Sign-in failed: " + exception.Message, AccountStatus.Error);
             DiagnosticsService.Current.Error("account", exception.Message);
         }
-        finally { _isSyncing = false; SyncAddonsButton.IsEnabled = true; EndRequest(); }
+        finally { _isSyncing = false; SyncAddonsButton.IsEnabled = true; if (ReferenceEquals(_request, request)) EndRequest(); }
     }
 
     private async void SignInWithFacebook(object sender, RoutedEventArgs e)
     {
+        if (_isSyncing) return;
+        _isSyncing = true;
         BeginRequest("Starting Facebook sign-in...");
+        var request = _request!;
+        var cancellationToken = request.Token;
         try
         {
             var attempt = _accountClient.CreateFacebookLoginAttempt();
@@ -1052,13 +1071,12 @@ public sealed partial class MainPage : Page
             if (!await Launcher.LaunchUriAsync(attempt.LoginUri))
                 throw new InvalidOperationException("Xbox could not open the Stremio Facebook sign-in page.");
 
-            var login = await _accountClient.CompleteFacebookLoginAsync(attempt.State, _request!.Token);
-            AccountEmailBox.Text = login.User?.Email ?? "";
-            UpdateAccountNavigation(true, login.User?.Email ?? "Facebook user", login.User?.Id, 0, login.User?.Avatar);
-            SetAccountStatus($"Signed in as {login.User?.Email ?? "Facebook user"}. Syncing add-ons...", AccountStatus.Neutral);
-            _isSyncing = true;
+            var login = await _accountClient.CompleteFacebookLoginAsync(attempt.State, cancellationToken);
+            var user = await VerifyLoginUserAsync(login, cancellationToken);
+            ActivateAccount(user, string.IsNullOrWhiteSpace(user.Email) ? "Facebook user" : user.Email);
+            SetAccountStatus($"Signed in as {AccountEmailBox.Text}. Syncing account...", AccountStatus.Neutral);
             SyncAddonsButton.IsEnabled = false;
-            await SyncAccountAddonsAsync(login.AuthKey, _request.Token);
+            await SyncAccountAddonsAsync(login.AuthKey, user.Id, cancellationToken);
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
@@ -1066,7 +1084,7 @@ public sealed partial class MainPage : Page
             SetAccountStatus("Facebook sign-in failed: " + exception.Message, AccountStatus.Error);
             DiagnosticsService.Current.Error("account", exception.Message);
         }
-        finally { _isSyncing = false; SyncAddonsButton.IsEnabled = true; EndRequest(); }
+        finally { _isSyncing = false; SyncAddonsButton.IsEnabled = true; if (ReferenceEquals(_request, request)) EndRequest(); }
     }
 
     private async void SyncAccountAddons(object sender, RoutedEventArgs e)
@@ -1080,15 +1098,19 @@ public sealed partial class MainPage : Page
         }
 
         BeginRequest("Syncing Stremio add-ons...");
+        var request = _request!;
+        var cancellationToken = request.Token;
         _isSyncing = true;
         SyncAddonsButton.IsEnabled = false;
         AddonSyncAccountButton.IsEnabled = false;
         try
         {
-            var user = await _accountClient.GetUserAsync(session.AuthKey, _request!.Token);
-            AccountEmailBox.Text = user.Email;
-            UpdateAccountNavigation(true, user.Email, user.Id, PrototypeSettings.GetProfileCache()?.AddonCount ?? 0, user.Avatar);
-            await SyncAccountAddonsAsync(session.AuthKey, _request.Token);
+            var user = await _accountClient.GetUserAsync(session.AuthKey, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var profile = PrototypeSettings.GetProfileCache();
+            ActivateAccount(user, string.IsNullOrWhiteSpace(user.Email) ? session.Email : user.Email,
+                profile?.Id == user.Id ? profile.AddonCount : 0);
+            await SyncAccountAddonsAsync(session.AuthKey, user.Id, cancellationToken);
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
@@ -1098,18 +1120,59 @@ public sealed partial class MainPage : Page
                 AddonSummaryText.Text = "Sync failed. Check your connection or sign in again.";
             DiagnosticsService.Current.Error("account", exception.Message);
         }
-        finally { _isSyncing = false; SyncAddonsButton.IsEnabled = true; AddonSyncAccountButton.IsEnabled = true; EndRequest(); }
+        finally { _isSyncing = false; SyncAddonsButton.IsEnabled = true; AddonSyncAccountButton.IsEnabled = true; if (ReferenceEquals(_request, request)) EndRequest(); }
     }
 
-    private async Task SyncAccountAddonsAsync(string authKey, CancellationToken cancellationToken)
+    private async Task<StremioUser> VerifyLoginUserAsync(StremioLoginResult login, CancellationToken cancellationToken)
     {
-        var descriptors = await _accountClient.GetAddonCollectionAsync(authKey, cancellationToken);
+        var user = login.User;
+        if (user is null || string.IsNullOrWhiteSpace(user.Id))
+            user = await _accountClient.GetUserAsync(login.AuthKey, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return user;
+    }
+
+    private void ActivateAccount(StremioUser user, string email, int addonCount = 0)
+    {
+        PrototypeSettings.ActiveAccountId = user.Id;
+        AccountEmailBox.Text = email;
+        UpdateAccountNavigation(true, email, user.Id, addonCount, user.Avatar);
+        RefreshAccountCollections();
+    }
+
+    private void RefreshAccountCollections()
+    {
+        UpdateAddonSummary();
+        if (LibraryPanel.Visibility != Visibility.Visible) return;
+        var items = PrototypeSettings.GetLibrary();
+        LibraryGrid.ItemsSource = items;
+        EmptyLibraryText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async Task SyncAccountAddonsAsync(string authKey, string accountId, CancellationToken cancellationToken)
+    {
+        await AccountLibrarySync.SyncAsync(_accountClient, accountId, authKey, cancellationToken);
+        RefreshAccountCollections();
+
+        var descriptors = (await _accountClient.GetAddonCollectionAsync(authKey, cancellationToken)).ToList();
+        var removedUrls = PrototypeSettings.GetRemovedAddonUrls(accountId);
+        var changed = descriptors.RemoveAll(item => removedUrls.Contains(item.TransportUrl.TrimEnd('/'))) > 0;
+        var urls = descriptors.Select(item => item.TransportUrl.TrimEnd('/')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var addon in PrototypeSettings.GetStreamAddons(accountId))
+        {
+            var url = addon.ManifestUri.AbsoluteUri;
+            if (removedUrls.Contains(url.TrimEnd('/')) || !urls.Add(url.TrimEnd('/'))) continue;
+            var manifest = await _client.GetManifestAsync(addon.ManifestUri, cancellationToken);
+            descriptors.Add(new StremioAddonDescriptor { Manifest = manifest, TransportUrl = url });
+            changed = true;
+        }
+
         var streamAddons = new List<AddonEndpoint>();
         foreach (var descriptor in descriptors)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!Uri.TryCreate(descriptor.TransportUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
                 continue;
-
             var manifest = descriptor.Manifest ?? await _client.GetManifestAsync(uri, cancellationToken);
             var hasStreamResource = manifest.Resources.Any(resource =>
                 resource.ValueKind == System.Text.Json.JsonValueKind.String && resource.GetString() == "stream" ||
@@ -1118,26 +1181,32 @@ public sealed partial class MainPage : Page
             if (hasStreamResource) streamAddons.Add(new AddonEndpoint(manifest.Name, uri));
         }
 
-        PrototypeSettings.SetStreamAddons(streamAddons);
+        if (changed)
+            await _accountClient.SetAddonCollectionAsync(authKey, descriptors, cancellationToken);
+
+        PrototypeSettings.SetStreamAddons(streamAddons, accountId);
+        PrototypeSettings.ClearRemovedAddons(accountId);
+
         AddonUrlsBox.Text = "";
         UpdateAddonSummary();
         var profile = PrototypeSettings.GetProfileCache();
-        PrototypeSettings.SaveProfileCache(new AccountProfileCache(AccountEmailBox.Text, profile?.Id ?? "", profile?.Avatar, streamAddons.Count));
-        UpdateAccountNavigation(true, AccountEmailBox.Text, profile?.Id, streamAddons.Count);
-        SetAccountStatus($"Connected. Synced {streamAddons.Count} stream add-on(s) from {descriptors.Count} account add-on(s).", AccountStatus.Success);
+        UpdateAccountNavigation(true, AccountEmailBox.Text, accountId, streamAddons.Count, profile?.Avatar);
+        SetAccountStatus($"Synced {streamAddons.Count} stream add-on(s) and your library with Stremio.", AccountStatus.Success);
         DiagnosticsService.Current.Info("account", AccountStatusText.Text);
     }
 
     private async void SignOut(object sender, RoutedEventArgs e)
     {
+        if (_isSyncing) return;
         var confirmation = new ContentDialog
         {
             Title = "Sign out of Stremio?",
-            Content = "You will need to sign in again to sync your account add-ons.",
+            Content = "You will need to sign in again to sync your Stremio add-ons and library.",
             PrimaryButtonText = "Sign out",
             CloseButtonText = "Cancel"
         };
-        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary || _isSyncing) return;
+        _isSyncing = true;
         var session = _accountClient.TryGetSession();
         if (session is not null)
         {
@@ -1145,7 +1214,10 @@ public sealed partial class MainPage : Page
             catch (Exception exception) { DiagnosticsService.Current.Warn("account", "Remote logout failed: " + exception.Message); }
         }
         AccountPasswordBox.Password = "";
+        PrototypeSettings.ActiveAccountId = null;
         PrototypeSettings.ClearProfileCache();
+        RefreshAccountCollections();
+        _isSyncing = false;
         UpdateAccountNavigation(false);
         SetAccountStatus("Signed out.", AccountStatus.Neutral);
         SetSelectedNavigation(HomeButton);
@@ -1459,9 +1531,10 @@ public sealed partial class MainPage : Page
 
     private async void RemoveAddonCard(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || button.Tag is not AddonCardView addon ||
+        if (_isSyncing || sender is not Button button || button.Tag is not AddonCardView addon ||
             addon.RemoveVisibility != Visibility.Visible) return;
 
+        var accountId = PrototypeSettings.ActiveAccountId;
         var confirmation = new ContentDialog
         {
             Title = $"Remove {addon.Name}?",
@@ -1469,8 +1542,9 @@ public sealed partial class MainPage : Page
             PrimaryButtonText = "Remove",
             CloseButtonText = "Cancel"
         };
-        if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await confirmation.ShowAsync() != ContentDialogResult.Primary || _isSyncing || accountId != PrototypeSettings.ActiveAccountId) return;
 
+        PrototypeSettings.MarkAddonRemoved(addon.ManifestUrl);
         PrototypeSettings.SetStreamAddons(PrototypeSettings.GetStreamAddons()
             .Where(item => !string.Equals(item.ManifestUri.AbsoluteUri, addon.ManifestUrl, StringComparison.OrdinalIgnoreCase)));
         _addonMetadata.Remove(addon.ManifestUrl);
@@ -1481,7 +1555,8 @@ public sealed partial class MainPage : Page
 
     private async void AddonTileClicked(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not AddonCardView addon) return;
+        if (_isSyncing || e.ClickedItem is not AddonCardView addon) return;
+        var accountId = PrototypeSettings.ActiveAccountId;
         var details = new ContentDialog
         {
             Title = addon.Name,
@@ -1504,7 +1579,8 @@ public sealed partial class MainPage : Page
                 PrimaryButtonText = "Remove",
                 CloseButtonText = "Cancel"
             };
-            if (await confirmation.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await confirmation.ShowAsync() != ContentDialogResult.Primary || _isSyncing || accountId != PrototypeSettings.ActiveAccountId) return;
+            PrototypeSettings.MarkAddonRemoved(addon.ManifestUrl);
             PrototypeSettings.SetStreamAddons(PrototypeSettings.GetStreamAddons()
                 .Where(item => !string.Equals(item.ManifestUri.AbsoluteUri, addon.ManifestUrl, StringComparison.OrdinalIgnoreCase)));
             _addonMetadata.Remove(addon.ManifestUrl);

@@ -361,7 +361,7 @@
     <Language Code="zu-za" InMinimumRequirementSet="true" />
   </SupportedLocales>
   <ProductReservedInfo>
-    <MainPackageIdentityName>pongadev.KiwiCloud</MainPackageIdentityName>
+    <MainPackageIdentityName>pongadev.Watch-Stream</MainPackageIdentityName>
     <ReservedNames>
       <ReservedName>Kiwi Cloud</ReservedName>
       <ReservedName>Streamio For Xbox</ReservedName>
@@ -372,5 +372,5 @@
     <MainPackageIdentityName>pongadev.WatchStream</MainPackageIdentityName>
     <MainPackageIdentityName>pongadev.Watch-Stream</MainPackageIdentityName>
   </AccountPackageIdentityNames>
-  <PackageInfoList LandingUrl="https://devcenterapi.dce.mp.microsoft.com/dashboard/Application?appId=9P0N023CJDGX" />
+  <PackageInfoList LandingUrl="https://devcenterapi.dce.mp.microsoft.com/dashboard/Application?appId=9NSHPTR2L518" />
 </StoreAssociation>

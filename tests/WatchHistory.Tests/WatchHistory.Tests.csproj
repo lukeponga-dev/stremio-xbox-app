@@ -12,6 +12,7 @@
     <Compile Include="../../src/StremioXboxPrototype/Models/StremioModels.cs" Link="StremioModels.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Models/StremioJsonContext.cs" Link="StremioJsonContext.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/PrototypeSettings.cs" Link="PrototypeSettings.cs" />
+    <Compile Include="../../src/StremioXboxPrototype/Services/AccountLibrarySync.cs" Link="AccountLibrarySync.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/TvLayout.cs" Link="TvLayout.cs" />
   </ItemGroup>
 </Project>

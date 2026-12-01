@@ -6,10 +6,23 @@ namespace Windows.Storage
     {
         public static ApplicationData Current { get; } = new();
         public ApplicationDataContainer LocalSettings { get; } = new();
+        public StorageFolder LocalFolder { get; } = new();
+    }
+    public sealed class StorageFolder
+    {
+        public string Path { get; } = System.IO.Directory.CreateTempSubdirectory("watch-history-tests-").FullName;
+    }
+    public sealed class SettingsValues : Dictionary<string, object>
+    {
+        public new object this[string key]
+        {
+            get => TryGetValue(key, out var value) ? value : null!;
+            set => base[key] = value;
+        }
     }
     public sealed class ApplicationDataContainer
     {
-        public Dictionary<string, object> Values { get; } = new();
+        public SettingsValues Values { get; } = new();
         private readonly Dictionary<string, ApplicationDataContainer> _containers = new();
         public ApplicationDataContainer CreateContainer(string name, ApplicationDataCreateDisposition disposition)
         {

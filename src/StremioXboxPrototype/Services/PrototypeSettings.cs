@@ -11,6 +11,8 @@ public static class PrototypeSettings
     private const string LegacyStreamingServiceUrl = "http://192.168.1.103:32768/";
     private const string StreamAddonsKey = "StreamAddons";
     private const string LibraryKey = "Library";
+    public static string? ActiveAccountId { get; set; }
+    private const string RemovedAddonUrlsKey = "RemovedAddonUrls";
     private const string StreamingServiceUrlKey = "StreamingServiceUrl";
     private const string PosterAnimationsKey = "PosterAnimations";
     private const string StreamingCacheKey = "StreamingCache";
@@ -76,9 +78,16 @@ public static class PrototypeSettings
             ApplicationData.Current.LocalSettings.Values.Remove(key);
     }
 
-    public static IReadOnlyList<AddonEndpoint> GetStreamAddons()
+    private static string AccountPrefix(string? accountId) =>
+        accountId is null ? "" : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(accountId))) + "-";
+
+    private static string AccountKey(string key, string? accountId) =>
+        AccountPrefix(accountId ?? ActiveAccountId) + key;
+
+    public static IReadOnlyList<AddonEndpoint> GetStreamAddons(string? accountId = null)
     {
-        var raw = ApplicationData.Current.LocalSettings.Values[StreamAddonsKey] as string;
+        var raw = ApplicationData.Current.LocalSettings.Values[AccountKey(StreamAddonsKey, accountId)] as string;
         return ParseStreamAddons(raw);
     }
 
@@ -94,14 +103,45 @@ public static class PrototypeSettings
             .ToList();
     }
 
-    public static string GetStreamAddonText() =>
-        ApplicationData.Current.LocalSettings.Values[StreamAddonsKey] as string ?? "";
+    public static string GetStreamAddonText(string? accountId = null) =>
+        ApplicationData.Current.LocalSettings.Values[AccountKey(StreamAddonsKey, accountId)] as string ?? "";
 
-    public static void SetStreamAddonText(string value) =>
-        ApplicationData.Current.LocalSettings.Values[StreamAddonsKey] = value.Trim();
+    public static void SetStreamAddonText(string value, string? accountId = null) =>
+        ApplicationData.Current.LocalSettings.Values[AccountKey(StreamAddonsKey, accountId)] = value.Trim();
 
-    public static void SetStreamAddons(IEnumerable<AddonEndpoint> addons) =>
-        SetStreamAddonText(string.Join(Environment.NewLine, addons.Select(addon => addon.ManifestUri.AbsoluteUri)));
+    public static void SetStreamAddons(IEnumerable<AddonEndpoint> addons, string? accountId = null) =>
+        SetStreamAddonText(string.Join(Environment.NewLine, addons.Select(addon => addon.ManifestUri.AbsoluteUri)), accountId);
+
+    public static HashSet<string> GetRemovedAddonUrls(string? accountId = null)
+    {
+        var raw = ApplicationData.Current.LocalSettings.Values[AccountKey(RemovedAddonUrlsKey, accountId)] as string;
+        if (string.IsNullOrWhiteSpace(raw)) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            return (JsonSerializer.Deserialize(raw, StremioJsonContext.Default.ListString) ?? new List<string>())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch { return new HashSet<string>(StringComparer.OrdinalIgnoreCase); }
+    }
+
+    public static void MarkAddonRemoved(string url, string? accountId = null)
+    {
+        var removed = GetRemovedAddonUrls(accountId);
+        removed.Add(url.TrimEnd('/'));
+        ApplicationData.Current.LocalSettings.Values[AccountKey(RemovedAddonUrlsKey, accountId)] =
+            JsonSerializer.Serialize(removed.ToList(), StremioJsonContext.Default.ListString);
+    }
+
+    public static void ClearRemovedAddon(string url, string? accountId = null)
+    {
+        var removed = GetRemovedAddonUrls(accountId);
+        removed.Remove(url.TrimEnd('/'));
+        ApplicationData.Current.LocalSettings.Values[AccountKey(RemovedAddonUrlsKey, accountId)] =
+            JsonSerializer.Serialize(removed.ToList(), StremioJsonContext.Default.ListString);
+    }
+
+    public static void ClearRemovedAddons(string accountId) =>
+        ApplicationData.Current.LocalSettings.Values.Remove(AccountKey(RemovedAddonUrlsKey, accountId));
 
     public static string GetStreamingServiceUrlText()
     {
@@ -134,21 +174,75 @@ public static class PrototypeSettings
     public static void ClearStreamingServiceUrl() =>
         ApplicationData.Current.LocalSettings.Values[StreamingServiceUrlKey] = "";
 
-    public static IReadOnlyList<MetaItem> GetLibrary()
+    private static string LibraryFilePath(string fileName) =>
+        System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path, fileName);
+
+    private static IReadOnlyList<MetaItem> ReadLibraryFile(string fileName, string legacyKey)
     {
-        var raw = ApplicationData.Current.LocalSettings.Values[LibraryKey] as string;
-        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<MetaItem>();
         try
         {
-            return JsonSerializer.Deserialize(raw, StremioJsonContext.Default.ListMetaItem) ?? new List<MetaItem>();
+            var path = LibraryFilePath(fileName);
+            if (System.IO.File.Exists(path))
+                return JsonSerializer.Deserialize(System.IO.File.ReadAllText(path), StremioJsonContext.Default.ListMetaItem)
+                    ?? new List<MetaItem>();
+
+            // Migrate older builds' LocalSettings values once. Large libraries are
+            // stored in LocalFolder files from this build onward (LocalSettings has a small value limit).
+            var legacy = ApplicationData.Current.LocalSettings.Values[legacyKey] as string;
+            if (string.IsNullOrWhiteSpace(legacy)) return Array.Empty<MetaItem>();
+            var migrated = JsonSerializer.Deserialize(legacy, StremioJsonContext.Default.ListMetaItem)
+                ?? new List<MetaItem>();
+            WriteLibraryFile(fileName, migrated);
+            ApplicationData.Current.LocalSettings.Values.Remove(legacyKey);
+            return migrated;
         }
-        catch
+        catch (Exception exception)
         {
+            DiagnosticsService.Current.Warn("library", $"Could not read {fileName}: {exception.Message}");
             return Array.Empty<MetaItem>();
         }
     }
 
-    public static bool IsInLibrary(string id) => GetLibrary().Any(item => item.Id == id);
+    private static void WriteLibraryFile(string fileName, IEnumerable<MetaItem> items)
+    {
+        var path = LibraryFilePath(fileName);
+        var json = JsonSerializer.Serialize(items, StremioJsonContext.Default.ListMetaItem);
+        WriteAtomically(path, json);
+    }
+
+    private static void WriteAtomically(string path, string json)
+    {
+        var temporaryPath = path + ".tmp";
+        System.IO.File.WriteAllText(temporaryPath, json);
+        System.IO.File.Move(temporaryPath, path, overwrite: true);
+    }
+
+    internal static AccountLibrary ReadAccountLibrary(string accountId)
+    {
+        var path = LibraryFilePath(AccountPrefix(accountId) + "library.json");
+        return System.IO.File.Exists(path)
+            ? JsonSerializer.Deserialize(System.IO.File.ReadAllText(path), StremioJsonContext.Default.AccountLibrary)
+                ?? new AccountLibrary()
+            : new AccountLibrary();
+    }
+
+    internal static void SaveAccountLibrary(string accountId, AccountLibrary library)
+    {
+        var path = LibraryFilePath(AccountPrefix(accountId) + "library.json");
+        WriteAtomically(path, JsonSerializer.Serialize(library, StremioJsonContext.Default.AccountLibrary));
+    }
+
+    public static IReadOnlyList<MetaItem> GetLibrary()
+    {
+        if (ActiveAccountId is not { } accountId)
+            return ReadLibraryFile("library.json", LibraryKey);
+
+        var library = ReadAccountLibrary(accountId);
+        var editedIds = library.Pending.Select(edit => edit.Item.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return library.Pending.Where(edit => !edit.Removed).Select(edit => edit.Item)
+            .Concat(library.Items.Where(item => !editedIds.Contains(item.Id))).ToList();
+    }
+    public static bool IsInLibrary(string id) => GetLibrary().Any(item => string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase));
 
     private static ApplicationDataContainer WatchHistory =>
         ApplicationData.Current.LocalSettings.CreateContainer("WatchHistory", ApplicationDataCreateDisposition.Always);
@@ -214,12 +308,21 @@ public static class PrototypeSettings
     public static bool ToggleLibrary(MetaItem item)
     {
         var library = GetLibrary().ToList();
-        var existing = library.FindIndex(value => value.Id == item.Id);
+        var existing = library.FindIndex(value => string.Equals(value.Id, item.Id, StringComparison.OrdinalIgnoreCase));
         var added = existing < 0;
-        if (added) library.Insert(0, item);
-        else library.RemoveAt(existing);
-        ApplicationData.Current.LocalSettings.Values[LibraryKey] =
-            JsonSerializer.Serialize(library, StremioJsonContext.Default.ListMetaItem);
+        if (ActiveAccountId is { } accountId)
+        {
+            var state = ReadAccountLibrary(accountId);
+            state.Pending.RemoveAll(edit => string.Equals(edit.Item.Id, item.Id, StringComparison.OrdinalIgnoreCase));
+            state.Pending.Insert(0, new LibraryEdit(added ? item : library[existing], !added, Guid.NewGuid()));
+            SaveAccountLibrary(accountId, state);
+        }
+        else
+        {
+            if (added) library.Insert(0, item);
+            else library.RemoveAt(existing);
+            WriteLibraryFile("library.json", library);
+        }
         return added;
     }
 }

@@ -85,7 +85,16 @@ $assetPaths = @(
 foreach ($asset in $assetPaths) {
     if ([string]::IsNullOrWhiteSpace($asset)) { throw 'A required package asset path is empty.' }
     $diskPath = Join-Path (Split-Path -Parent $manifestPath) $asset.Replace('\', [IO.Path]::DirectorySeparatorChar)
-    if (-not (Test-Path -LiteralPath $diskPath -PathType Leaf)) {
+    if (Test-Path -LiteralPath $diskPath -PathType Leaf) { continue }
+
+    # The package resolves scale-qualified assets from the unqualified manifest name.
+    $baseName = [regex]::Escape([IO.Path]::GetFileNameWithoutExtension($diskPath))
+    $extension = [regex]::Escape([IO.Path]::GetExtension($diskPath))
+    $qualifiedName = "^$baseName\.scale-\d+$extension$"
+    $qualifiedAsset = Get-ChildItem -LiteralPath (Split-Path -Parent $diskPath) -File -ErrorAction SilentlyContinue |
+        Where-Object Name -Match $qualifiedName |
+        Select-Object -First 1
+    if (!$qualifiedAsset) {
         throw "Manifest references a missing package asset: $asset"
     }
 }

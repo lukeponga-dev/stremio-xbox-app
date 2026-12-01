@@ -86,11 +86,77 @@ public sealed class StremioUser
     public string? Avatar { get; set; }
 }
 
-public sealed record StremioAccountSession(string Email, string AuthKey);
+public sealed record StremioAccountSession(string Email, string AuthKey, StremioUser? User = null);
+
+internal sealed record LibraryEdit(MetaItem Item, bool Removed, Guid Revision);
+
+internal sealed class AccountLibrary
+{
+    public List<MetaItem> Items { get; set; } = new();
+    public List<LibraryEdit> Pending { get; set; } = new();
+}
 
 public sealed record AccountProfileCache(string Email, string Id, string? Avatar, int AddonCount);
 
 public sealed record StremioFacebookLoginAttempt(string State, Uri LoginUri);
+
+public sealed class StremioAddonCollectionSetRequest : StremioAuthenticatedRequest
+{
+    [JsonPropertyName("addons")]
+    public List<StremioAddonDescriptor> Addons { get; set; } = new();
+}
+
+public sealed class StremioDatastoreRequest : StremioAuthenticatedRequest
+{
+    [JsonPropertyName("collection")]
+    public string Collection { get; set; } = "libraryItem";
+    [JsonPropertyName("ids")]
+    public List<string> Ids { get; set; } = new();
+    [JsonPropertyName("all")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool All { get; set; }
+    [JsonPropertyName("changes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<StremioLibraryItem>? Changes { get; set; }
+}
+
+public sealed class StremioDatastoreEnvelope
+{
+    [JsonPropertyName("result")]
+    public JsonElement? Result { get; set; }
+    [JsonPropertyName("error")]
+    public JsonElement? Error { get; set; }
+}
+
+public sealed class StremioLibraryItem
+{
+    [JsonPropertyName("_id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("type")] public string Type { get; set; } = "movie";
+    [JsonPropertyName("poster")] public string? Poster { get; set; }
+    [JsonPropertyName("posterShape")] public string PosterShape { get; set; } = "poster";
+    [JsonPropertyName("removed")] public bool Removed { get; set; }
+    [JsonPropertyName("temp")] public bool Temp { get; set; }
+    [JsonPropertyName("_ctime")] public DateTimeOffset? CreatedAt { get; set; }
+    [JsonPropertyName("_mtime")] public DateTimeOffset ModifiedAt { get; set; }
+    [JsonPropertyName("state")] public StremioLibraryItemState State { get; set; } = new();
+    [JsonPropertyName("behaviorHints")] public JsonElement? BehaviorHints { get; set; }
+}
+
+public sealed class StremioLibraryItemState
+{
+    // Library edits send this state back to Stremio, so preserve its original JSON value.
+    [JsonPropertyName("lastWatched")] public JsonElement? LastWatched { get; set; }
+    [JsonPropertyName("timeWatched")] public long TimeWatched { get; set; }
+    [JsonPropertyName("timeOffset")] public long TimeOffset { get; set; }
+    [JsonPropertyName("overallTimeWatched")] public long OverallTimeWatched { get; set; }
+    [JsonPropertyName("timesWatched")] public int TimesWatched { get; set; }
+    [JsonPropertyName("flaggedWatched")] public int FlaggedWatched { get; set; }
+    [JsonPropertyName("duration")] public long Duration { get; set; }
+    [JsonPropertyName("video_id")] public string? VideoId { get; set; }
+    [JsonPropertyName("watched")] public JsonElement? Watched { get; set; }
+    [JsonPropertyName("noNotif")] public bool NoNotif { get; set; }
+}
 
 public sealed class StremioAddonCollectionEnvelope
 {
@@ -239,6 +305,12 @@ public sealed class MetaItem
     [JsonPropertyName("videos")]
     public List<VideoItem> Videos { get; set; } = new();
 
+    [JsonPropertyName("genres")]
+    public List<string> Genres { get; set; } = new();
+
+    [JsonPropertyName("cast")]
+    public List<string> Cast { get; set; } = new();
+
     [JsonIgnore]
     public WatchProgress? WatchProgress { get; set; }
 
@@ -263,14 +335,95 @@ public sealed class VideoItem
     [JsonPropertyName("title")]
     public string? Title { get; set; }
 
+    [JsonPropertyName("name")]
+    public string? Name { get; set; }
+
     [JsonPropertyName("season")]
     public int? Season { get; set; }
 
     [JsonPropertyName("episode")]
     public int? Episode { get; set; }
 
+    [JsonPropertyName("thumbnail")]
+    public string? Thumbnail { get; set; }
+
+    [JsonPropertyName("overview")]
+    public string? Overview { get; set; }
+
+    [JsonPropertyName("runtime")]
+    public string? Runtime { get; set; }
+
     [JsonIgnore]
-    public string DisplayTitle => Title ?? (Season.HasValue ? $"S{Season:00} E{Episode:00}" : Id);
+    public string EpisodeBadge
+    {
+        get
+        {
+            var parts = Id.Split(':');
+            var season = Season ?? (parts.Length == 3 && int.TryParse(parts[1], out var s) ? s : 0);
+            var episode = Episode ?? (parts.Length == 3 && int.TryParse(parts[2], out var e) ? e : 0);
+            return $"S{season:0}  •  E{episode:0}";
+        }
+    }
+
+    [JsonIgnore]
+    public string EpisodeRuntimeText => string.IsNullOrWhiteSpace(Runtime) ? "Runtime unavailable" : Runtime;
+
+    [JsonIgnore]
+    public string DisplayEpisodeTitle
+    {
+        get
+        {
+            var title = Title?.Trim();
+            var name = Name?.Trim();
+            var genericTitle = !string.IsNullOrWhiteSpace(title) &&
+                System.Text.RegularExpressions.Regex.IsMatch(title, @"^Episode\s+\d+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!string.IsNullOrWhiteSpace(name) && (string.IsNullOrWhiteSpace(title) || genericTitle))
+                return name;
+            return !string.IsNullOrWhiteSpace(title) ? title :
+                !string.IsNullOrWhiteSpace(name) ? name : $"Episode {Episode?.ToString() ?? "?"}";
+        }
+    }
+
+    [JsonIgnore]
+    public string EpisodeCardTitle => DisplayEpisodeTitle;
+
+    [JsonIgnore]
+    public string EpisodeOverview => string.IsNullOrWhiteSpace(Overview)
+        ? "No episode overview supplied."
+        : Overview;
+
+    [JsonIgnore]
+    public string DisplayTitle
+    {
+        get
+        {
+            var parts = Id.Split(':');
+            var season = Season ?? (parts.Length >= 3 && int.TryParse(parts[^2], out var parsedSeason)
+                ? parsedSeason : (int?)null);
+            var episode = Episode ?? (parts.Length >= 3 && int.TryParse(parts[^1], out var parsedEpisode)
+                ? parsedEpisode : (int?)null);
+            var episodeNumber = season.HasValue && episode.HasValue
+                ? $"S{season:00} E{episode:00}"
+                : season.HasValue ? (season.Value == 0 ? "Special" : $"Season {season}") : null;
+            if (episodeNumber is null) return string.IsNullOrWhiteSpace(Title) ? Id : Title;
+            return string.IsNullOrWhiteSpace(Title) ? episodeNumber : $"{episodeNumber} · {Title}";
+        }
+    }
+
+    [JsonIgnore]
+    public string EpisodeDescription
+    {
+        get
+        {
+            var parts = Id.Split(':');
+            var season = Season ?? (parts.Length >= 3 && int.TryParse(parts[^2], out var parsedSeason)
+                ? parsedSeason : (int?)null);
+            var episode = Episode ?? (parts.Length >= 3 && int.TryParse(parts[^1], out var parsedEpisode)
+                ? parsedEpisode : (int?)null);
+            return season == 0 ? $"Specials · Episode {episode?.ToString() ?? "?"}"
+                : $"Season {season?.ToString() ?? "?"} · Episode {episode?.ToString() ?? "?"}";
+        }
+    }
 }
 
 public sealed class StreamResponse

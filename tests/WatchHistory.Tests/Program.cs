@@ -3,6 +3,26 @@ using StremioXboxPrototype.Services;
 using Windows.Storage;
 
 var checks = 0;
+var libraryItems = System.Text.Json.JsonSerializer.Deserialize("""
+    [
+        {"_id":"legacy","state":{"lastWatched":0}},
+        {"_id":"empty","state":{"lastWatched":""}},
+        {"_id":"modern","state":{"lastWatched":"2026-01-01T00:00:00Z"}},
+        {"_id":"unwatched","state":{"lastWatched":null}}
+    ]
+    """, StremioJsonContext.Default.ListStremioLibraryItem)!;
+Check(libraryItems.Count == 4 && libraryItems[0].State.LastWatched?.GetInt32() == 0
+    && libraryItems[1].State.LastWatched?.GetString() == ""
+    && libraryItems[2].State.LastWatched?.GetString() == "2026-01-01T00:00:00Z"
+    && libraryItems[3].State.LastWatched is null,
+    "Library sync accepts mixed last-watched values without dropping items");
+var libraryChanges = new StremioDatastoreRequest { Changes = libraryItems };
+using (var payload = System.Text.Json.JsonDocument.Parse(
+    System.Text.Json.JsonSerializer.Serialize(libraryChanges, StremioJsonContext.Default.StremioDatastoreRequest)))
+{
+    Check(payload.RootElement.GetProperty("changes")[0].GetProperty("state").GetProperty("lastWatched").GetInt32() == 0,
+        "Library edits preserve the remote last-watched value");
+}
 var candidatesByReliability = new[]
 {
     new StreamItem { Title = "Seeders: 0 100 MB", Resolution = StreamResolution.Service("torrent") },
@@ -129,7 +149,59 @@ foreach (var (width, columns, stackTop, stackImport) in new[]
           grid.Columns * grid.TileWidth <= grid.GridWidth,
         $"Addon tiles and actions fit {width}px");
 }
-Console.WriteLine($"All {checks} watch-history and TV-layout checks passed.");
+var guestFavorite = new MetaItem { Id = "tt-guest-test", Name = "Guest favorite", Type = "movie" };
+PrototypeSettings.ToggleLibrary(guestFavorite);
+Check(PrototypeSettings.IsInLibrary(guestFavorite.Id), "Guest favorites are stored locally");
+
+var client = new StremioAccountClient();
+var favorite = new MetaItem { Id = "tt-account-test", Name = "Account favorite", Type = "movie" };
+client.Remote.Add(new StremioLibraryItem { Id = favorite.Id, Name = favorite.Name, Type = favorite.Type });
+PrototypeSettings.ActiveAccountId = "account-a";
+await AccountLibrarySync.SyncAsync(client, "account-a", "test");
+Check(PrototypeSettings.IsInLibrary(favorite.Id), "Remote favorites populate the account cache");
+Check(!PrototypeSettings.IsInLibrary(guestFavorite.Id) && client.Remote.All(item => item.Id != guestFavorite.Id),
+    "Unscoped favorites remain available as a guest and aren't uploaded to the account");
+PrototypeSettings.SetStreamAddonText("https://account-a.example/manifest.json");
+PrototypeSettings.MarkAddonRemoved("https://removed.example/manifest.json");
+PrototypeSettings.ToggleLibrary(favorite);
+client.BeforePut = () => throw new IOException("Simulated network failure");
+try
+{
+    await AccountLibrarySync.SyncAsync(client, "account-a", "test");
+    throw new Exception("The simulated failure should propagate");
+}
+catch (IOException) { }
+Check(!PrototypeSettings.IsInLibrary(favorite.Id) && PrototypeSettings.ReadAccountLibrary("account-a").Pending.Count == 1,
+    "A failed upload keeps the deletion queued");
+
+PrototypeSettings.ActiveAccountId = "account-b";
+Check(PrototypeSettings.GetLibrary().Count == 0 && PrototypeSettings.GetStreamAddons().Count == 0 &&
+      PrototypeSettings.GetRemovedAddonUrls().Count == 0, "Accounts have separate caches and pending changes");
+PrototypeSettings.ActiveAccountId = "account-a";
+client.BeforePut = null;
+await AccountLibrarySync.SyncAsync(client, "account-a", "test");
+Check(!PrototypeSettings.IsInLibrary(favorite.Id) && client.Remote.Single().Removed,
+    "An acknowledged deletion stays deleted locally and remotely");
+
+PrototypeSettings.ToggleLibrary(favorite);
+client.BeforePut = () => PrototypeSettings.ToggleLibrary(favorite);
+await AccountLibrarySync.SyncAsync(client, "account-a", "test");
+Check(!PrototypeSettings.IsInLibrary(favorite.Id) && !client.Remote.Single().Removed &&
+      PrototypeSettings.ReadAccountLibrary("account-a").Pending.Count == 1,
+    "An explicit re-add uploads, and an edit made during upload remains pending");
+client.BeforePut = null;
+await AccountLibrarySync.SyncAsync(client, "account-a", "test");
+Check(!PrototypeSettings.IsInLibrary(favorite.Id) && client.Remote.Single().Removed,
+    "The next sync uploads the edit made during the prior request");
+
+PrototypeSettings.ToggleLibrary(favorite);
+await AccountLibrarySync.SyncAsync(client, "account-a", "test");
+client.Remote.Single().Removed = true;
+await AccountLibrarySync.SyncAsync(client, "account-a", "test");
+Check(!PrototypeSettings.IsInLibrary(favorite.Id) && client.Remote.Single().Removed,
+    "A remote deletion supersedes a cached favorite");
+
+Console.WriteLine($"All {checks} watch-history, TV-layout, and account-sync checks passed.");
 
 void Check(bool condition, string label)
 {

@@ -8,6 +8,10 @@ namespace StremioXboxPrototype.Models;
 [JsonSerializable(typeof(StremioLoginRequest))]
 [JsonSerializable(typeof(StremioAuthenticatedRequest))]
 [JsonSerializable(typeof(StremioAddonCollectionRequest))]
+[JsonSerializable(typeof(StremioAddonCollectionSetRequest))]
+[JsonSerializable(typeof(StremioDatastoreRequest))]
+[JsonSerializable(typeof(StremioDatastoreEnvelope))]
+[JsonSerializable(typeof(List<StremioLibraryItem>))]
 [JsonSerializable(typeof(StremioLoginEnvelope))]
 [JsonSerializable(typeof(StremioFacebookCredentialsEnvelope))]
 [JsonSerializable(typeof(StremioUserEnvelope))]
@@ -19,5 +23,7 @@ namespace StremioXboxPrototype.Models;
 [JsonSerializable(typeof(StreamResponse))]
 [JsonSerializable(typeof(StremioTorrentCreateRequest))]
 [JsonSerializable(typeof(List<MetaItem>))]
+[JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(WatchProgress))]
+[JsonSerializable(typeof(AccountLibrary))]
 internal sealed partial class StremioJsonContext : JsonSerializerContext;
