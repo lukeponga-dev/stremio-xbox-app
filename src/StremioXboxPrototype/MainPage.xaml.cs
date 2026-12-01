@@ -29,7 +29,8 @@ public sealed partial class MainPage : Page
     private CancellationTokenSource? _voiceRequest;
     private PosterCard? _focusedCard;
     private MetaItem? _featuredItem;
-    private readonly Dictionary<string, MetaItem> _metadataCache = new();
+    private readonly Dictionary<string, (MetaItem Item, DateTimeOffset Expires)> _metadataCache = new();
+    private readonly LinkedList<string> _metadataRecency = new();
     private bool _startupCompleted;
     private Button? _firstKeyboardKey;
     private readonly DispatcherTimer _memoryTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -658,7 +659,14 @@ public sealed partial class MainPage : Page
         var key = $"{item.Type}/{item.Id}";
         try
         {
-            if (!_metadataCache.TryGetValue(key, out var details))
+            MetaItem details;
+            if (_metadataCache.TryGetValue(key, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
+            {
+                details = cached.Item;
+                _metadataRecency.Remove(key);
+                _metadataRecency.AddLast(key);
+            }
+            else
             {
                 if (!string.IsNullOrWhiteSpace(item.Runtime) && !string.IsNullOrWhiteSpace(item.ImdbRating)) details = item;
                 else
@@ -667,8 +675,14 @@ public sealed partial class MainPage : Page
                     details = await _client.GetMetaAsync(item.Type, item.Id, request.Token) ?? item;
                 }
                 request.Token.ThrowIfCancellationRequested();
-                if (_metadataCache.Count >= 100) _metadataCache.Clear();
-                _metadataCache[key] = details;
+                _metadataRecency.Remove(key);
+                _metadataCache[key] = (details, DateTimeOffset.UtcNow.AddMinutes(30));
+                _metadataRecency.AddLast(key);
+                while (_metadataCache.Count > 100 && _metadataRecency.First is { } oldest)
+                {
+                    _metadataCache.Remove(oldest.Value);
+                    _metadataRecency.RemoveFirst();
+                }
             }
             if (card.IsPosterFocused && ReferenceEquals(card.Item, item))
             {
