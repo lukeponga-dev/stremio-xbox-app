@@ -2,7 +2,7 @@ name: Project validation
 
 on:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "refinement/**"]
   pull_request:
   workflow_dispatch:
 
@@ -27,3 +27,6 @@ jobs:
 
       - name: Run portable seeder-count regression checks
         run: dotnet run --project tests/StreamSeederCount.Tests/StreamSeederCount.Tests.csproj --configuration Release
+
+      - name: Run watch history and provider regression checks
+        run: dotnet run --project tests/WatchHistory.Tests/WatchHistory.Tests.csproj --configuration Release

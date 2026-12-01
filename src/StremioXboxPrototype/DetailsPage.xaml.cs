@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using StremioXboxPrototype.Models;
 using StremioXboxPrototype.Services;
 using Windows.System;
@@ -532,7 +533,9 @@ public sealed partial class DetailsPage : Page
         var remaining = addons.Count;
         var timedOut = 0;
         var failed = 0;
-        var streams = new List<StreamItem>();
+        var streams = new ObservableCollection<StreamItem>();
+        var identities = new HashSet<string>(StringComparer.Ordinal);
+        StreamList.ItemsSource = streams;
 
         try
         {
@@ -544,17 +547,16 @@ public sealed partial class DetailsPage : Page
                 remaining--;
                 if (result.Status == ProviderStatus.TimedOut) timedOut++;
                 if (result.Status == ProviderStatus.Failed) failed++;
-                streams.AddRange(result.Streams.Where(IsPlayable));
-                var ordered = OrderAndDeduplicateStreams(streams);
+                // Append ranked provider batches without replacing existing focused containers.
+                foreach (var stream in OrderAndDeduplicateStreams(result.Streams.Where(IsPlayable)))
+                    if (identities.Add(StreamIdentity(stream))) streams.Add(stream);
                 _resultsVideoId = result.VideoId;
-                StreamList.ItemsSource = ordered;
-                LoadStreamsButton.IsEnabled = ordered.Count > 0;
-                StreamStatusText.Text = DescribeStreams(ordered, remaining > 0);
+                LoadStreamsButton.IsEnabled = streams.Count > 0;
+                StreamStatusText.Text = DescribeStreams(streams, remaining > 0);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            var playable = OrderAndDeduplicateStreams(streams);
-            StreamList.ItemsSource = playable;
+            var playable = streams;
             StreamStatusText.Text = playable.Count == 0
                 ? $"No playable streams found for {videoId}. Try another episode or check Add-ons."
                 : DescribeStreams(playable, checkingProviders: false) +

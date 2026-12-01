@@ -82,8 +82,7 @@ public sealed partial class PosterCard : UserControl
 
     private void UpdateCardHeight()
     {
-        // Reserve two title lines; focused titles can grow to reveal their full
-        // name without clipping or moving into the following shelf.
+        // Keep card dimensions stable while controller focus moves.
         TitleText.Measure(new Windows.Foundation.Size(Math.Max(1, Width - 20), double.PositiveInfinity));
         Height = PosterFrame.Height + Math.Max(36, TitleText.DesiredSize.Height) + (_isFeatured ? 54 : 44);
     }
@@ -98,12 +97,11 @@ public sealed partial class PosterCard : UserControl
         var targetOpacity = focused ? 1 : 0;
         FocusDetails.Visibility = focused ? Visibility.Visible : Visibility.Collapsed;
         FocusDetails.Opacity = focused && animationsEnabled ? 0 : targetOpacity;
-        TitleText.MaxLines = focused ? 0 : 2;
-        TitleText.TextTrimming = focused ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        TitleText.MaxLines = 2;
+        TitleText.TextTrimming = TextTrimming.CharacterEllipsis;
         Artwork.Opacity = focused ? 1 : 0.92;
         ProgressGlow.Opacity = focused && Item?.WatchProgress is not null ? 1 : 0;
         Canvas.SetZIndex(PosterFrame, focused ? 10 : 0);
-        UpdateCardHeight();
 
         _animation?.Stop();
         if (!animationsEnabled)
@@ -135,7 +133,7 @@ public sealed partial class PosterCard : UserControl
             From = from,
             To = to,
             Duration = new Duration(TimeSpan.FromMilliseconds(120)),
-            EnableDependentAnimation = true,
+            EnableDependentAnimation = false,
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         Storyboard.SetTarget(animation, target);
