@@ -18,6 +18,7 @@ public sealed partial class PlayerPage : Page
 {
     private static readonly HttpClient MediaProbe = new() { Timeout = Timeout.InfiniteTimeSpan };
     private static readonly TimeSpan NativeOpenTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(60);
     private readonly Stopwatch _nativeOpenTimer = new();
     private readonly Stopwatch _openTimer = new();
     private PlaybackRequest? _request;
@@ -72,6 +73,8 @@ public sealed partial class PlayerPage : Page
         _active = true;
         _mediaReady = _completed = false;
         var opening = new CancellationTokenSource();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(opening.Token);
+        deadline.CancelAfter(StartupTimeout);
         _opening = opening;
 
         TitleText.Text = pending?.Title ?? _request!.Title;
@@ -100,30 +103,31 @@ public sealed partial class PlayerPage : Page
         {
             // Yield to the UI before preparing the source so the player can appear immediately.
             await Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, () => { });
-            opening.Token.ThrowIfCancellationRequested();
+            deadline.Token.ThrowIfCancellationRequested();
             if (pending is not null)
             {
                 SetLoadingStage($"Preparing torrent through {pending.Stream.Provider}");
                 var uri = await new StremioStreamingServiceClient().ResolveTorrentAsync(
-                    pending.ServiceUri, pending.Stream, opening.Token);
-                opening.Token.ThrowIfCancellationRequested();
+                    pending.ServiceUri, pending.Stream, deadline.Token);
+                deadline.Token.ThrowIfCancellationRequested();
                 _request = new PlaybackRequest(uri, pending.Title, pending.Stream.Provider, pending.Item, pending.VideoId);
             }
             SetLoadingStage($"Opening video · {_request!.Source}");
-            using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(opening.Token))
+            if (pending is not null)
+            using (var probeTimeout = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token))
             {
-                probeTimeout.CancelAfter(TimeSpan.FromSeconds(45));
+                probeTimeout.CancelAfter(TimeSpan.FromSeconds(15));
                 using var probeRequest = new HttpRequestMessage(HttpMethod.Get, _request.Uri);
                 probeRequest.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
                 using var probeResponse = await MediaProbe.SendAsync(probeRequest,
                     HttpCompletionOption.ResponseHeadersRead, probeTimeout.Token);
-                if (!probeResponse.IsSuccessStatusCode)
+                if (!probeResponse.IsSuccessStatusCode && probeResponse.StatusCode != System.Net.HttpStatusCode.RequestedRangeNotSatisfiable)
                     throw new HttpRequestException($"Media server returned HTTP {(int)probeResponse.StatusCode} ({probeResponse.ReasonPhrase})");
                 var mediaType = probeResponse.Content.Headers.ContentType?.MediaType;
                 if (mediaType is "text/html" or "application/json" or "application/xml")
                     throw new InvalidDataException($"The URL returned {mediaType} instead of playable media");
             }
-            opening.Token.ThrowIfCancellationRequested();
+            deadline.Token.ThrowIfCancellationRequested();
             DiagnosticsService.Current.Info("player", $"Open media from {_request.Uri.Host}");
             var mediaSource = MediaSource.CreateFromUri(_request.Uri);
             _playbackItem = new MediaPlaybackItem(mediaSource);
@@ -136,11 +140,11 @@ public sealed partial class PlayerPage : Page
         catch (OperationCanceledException) when (opening.IsCancellationRequested) { }
         catch (OperationCanceledException)
         {
-            if (_active) ShowFailure("The server did not return media headers within 45 seconds. Try another source or check the streaming server");
+            if (_active && ReferenceEquals(_opening, opening)) ShowFailure("Playback preparation timed out. Try another source or check the streaming server");
         }
         catch (Exception exception)
         {
-            if (_active) ShowFailure(exception.Message);
+            if (_active && ReferenceEquals(_opening, opening)) ShowFailure(exception.Message);
             DiagnosticsService.Current.Error("player", exception.Message);
         }
         finally
@@ -245,6 +249,7 @@ public sealed partial class PlayerPage : Page
         _overlayTimer?.Stop();
         SaveProgress();
         _active = false;
+        _opening?.Cancel();
         _mediaReady = false;
         _nativeOpenTimer.Reset();
         Player.Source = null;
@@ -699,6 +704,11 @@ public sealed partial class PlayerPage : Page
     private void UpdateLoadingStatus()
     {
         if (!_active || _mediaReady) return;
+        if (_openTimer.Elapsed >= StartupTimeout)
+        {
+            ShowFailure("Playback startup exceeded 60 seconds");
+            return;
+        }
         if (_nativeOpenTimer.IsRunning && _nativeOpenTimer.Elapsed >= NativeOpenTimeout)
         {
             ShowFailure("The Xbox media player could not open this source within 30 seconds");
