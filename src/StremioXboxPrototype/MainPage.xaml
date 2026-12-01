@@ -69,60 +69,7 @@
     </Page.Resources>
 
     <Grid x:Name="LayoutRoot" XYFocusKeyboardNavigation="Enabled" KeyDown="MainPageKeyDown" SizeChanged="ViewportSizeChanged">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarColumn" Width="0" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-
-        <Border x:Name="SidebarSurface" Visibility="Collapsed" Grid.Column="0" Background="{StaticResource SidebarBrush}" Padding="12,24,12,20"
-                BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="0,0,1,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Button x:Name="BrandHomeButton" Grid.Row="0" Style="{StaticResource IconRailBrandButtonStyle}"
-                        Click="ShowHome" ToolTipService.ToolTip="OpenStream TV Home" AutomationProperties.Name="OpenStream TV Home">
-                    <TextBlock Text="OPENSTREAM TV" FontFamily="{StaticResource HeadingFont}" FontSize="16" FontWeight="Bold" Foreground="#171B22" />
-                </Button>
-                <ScrollViewer Grid.Row="1" Margin="0,24,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Spacing="14">
-                        <Button x:Name="HomeButton" Style="{StaticResource SelectedIconRailButtonStyle}" Click="ShowHome"
-                                ToolTipService.ToolTip="Home" AutomationProperties.Name="Home">
-                            <StackPanel Orientation="Horizontal" Spacing="14"><FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE80F;" FontSize="23" /><TextBlock Text="Home" VerticalAlignment="Center" FontSize="16" /></StackPanel>
-                        </Button>
-                        <Button x:Name="DiscoverButton" Style="{StaticResource IconRailButtonStyle}" Click="ShowDiscover"
-                                ToolTipService.ToolTip="Discover" AutomationProperties.Name="Discover">
-                            <StackPanel Orientation="Horizontal" Spacing="14"><FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE721;" FontSize="23" /><TextBlock Text="Search" VerticalAlignment="Center" FontSize="16" /></StackPanel>
-                        </Button>
-                        <Button x:Name="LibraryNavButton" Style="{StaticResource IconRailButtonStyle}" Click="ShowLibrary"
-                                ToolTipService.ToolTip="Library" AutomationProperties.Name="Library">
-                            <StackPanel Orientation="Horizontal" Spacing="14"><FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE8B7;" FontSize="23" /><TextBlock Text="Library" VerticalAlignment="Center" FontSize="16" /></StackPanel>
-                        </Button>
-                        <Button x:Name="AddonsButton" Style="{StaticResource IconRailButtonStyle}" Click="ShowAddons"
-                                ToolTipService.ToolTip="Add-ons" AutomationProperties.Name="Add-ons">
-                            <StackPanel Orientation="Horizontal" Spacing="14"><FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7FC;" FontSize="23" /><TextBlock Text="Add-ons" VerticalAlignment="Center" FontSize="16" /></StackPanel>
-                        </Button>
-                    </StackPanel>
-                </ScrollViewer>
-                <StackPanel Grid.Row="2" Spacing="14">
-                    <Button x:Name="SettingsButton" Style="{StaticResource IconRailButtonStyle}" Click="ShowSettings"
-                            ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings">
-                        <StackPanel Orientation="Horizontal" Spacing="14"><FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE713;" FontSize="23" /><TextBlock Text="Settings" VerticalAlignment="Center" FontSize="16" /></StackPanel>
-                    </Button>
-                    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource SubtleBorderBrush}" BorderThickness="1"
-                            CornerRadius="14" Padding="8" HorizontalAlignment="Center">
-                        <StackPanel Spacing="7" AutomationProperties.Name="A Select, B Back, Y Search">
-                            <TextBlock Text="A" Style="{StaticResource ControllerHintTextStyle}" />
-                            <TextBlock Text="B" Style="{StaticResource ControllerHintTextStyle}" />
-                            <TextBlock Text="Y" Style="{StaticResource ControllerHintTextStyle}" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </Grid>
-        </Border>
-        <Grid x:Name="ContentSurface" Grid.Column="1" Background="{StaticResource HomeSurfaceBrush}" Padding="36,8,36,10">
+        <Grid x:Name="ContentSurface" Background="{StaticResource HomeSurfaceBrush}" Padding="36,8,36,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -130,27 +77,8 @@
             </Grid.RowDefinitions>
 
             <Grid x:Name="MainHeader" Margin="0,0,0,8">
-                <Grid.RowDefinitions><RowDefinition Height="84" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition x:Name="HeaderActionsColumn" Width="Auto" /></Grid.ColumnDefinitions>
-                <Grid Grid.Row="0" Grid.ColumnSpan="2" VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                        <Border Width="38" Height="38" CornerRadius="10" Background="{StaticResource FocusBloomBrush}">
-                            <FontIcon Glyph="&#xE768;" FontSize="21" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <TextBlock x:Name="TopBrandText" Text="OpenStream TV" FontFamily="{StaticResource HeadingFont}" FontSize="22" FontWeight="Bold" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Button x:Name="TopHomeButton" Content="Home" Style="{StaticResource TopNavSelectedButtonStyle}" Click="ShowHome" PointerEntered="TopNavigationPointerEntered" Margin="0,0,2,0" />
-                        <Button x:Name="TopSearchButton" Content="Discover" Style="{StaticResource TopNavButtonStyle}" Click="ShowDiscover" PointerEntered="TopNavigationPointerEntered" Margin="2,0" />
-                        <Button x:Name="TopLibraryButton" Content="Library" Style="{StaticResource TopNavButtonStyle}" Click="ShowLibrary" PointerEntered="TopNavigationPointerEntered" Margin="2,0" />
-                        <Button x:Name="TopAddonsButton" Content="Add-ons" Style="{StaticResource TopNavButtonStyle}" Click="ShowAddons" PointerEntered="TopNavigationPointerEntered" Margin="2,0" />
-                        <Button x:Name="TopSettingsButton" Content="Settings" Style="{StaticResource TopNavButtonStyle}" Click="ShowSettings" PointerEntered="TopNavigationPointerEntered" Margin="2,0" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <Button x:Name="TopProfileButton" Style="{StaticResource HomeHeaderButtonStyle}" Width="58" Height="54" Click="ShowAccount" VerticalAlignment="Center" PointerEntered="TopNavigationPointerEntered" AutomationProperties.Name="Profile"><FontIcon Glyph="&#xE77B;" FontSize="25" /></Button>
-                    </StackPanel>
-                </Grid>
                 <StackPanel x:Name="HeaderText" Grid.Row="1" Spacing="6" Margin="0,0,24,0">
 
                     <TextBlock x:Name="PageTitle" Text="Discover something great to watch today" FontFamily="{StaticResource HeadingFont}" FontSize="34" LineHeight="52" CharacterSpacing="-20" FontWeight="Bold" />

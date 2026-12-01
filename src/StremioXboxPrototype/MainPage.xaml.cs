@@ -50,26 +50,12 @@ public sealed partial class MainPage : Page
             InitializeComponent();
 
             AddonUrlsBox.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(AddonUrlsBoxKeyDown), true);
-            TopHomeButton.XYFocusRight = TopSearchButton;
-            TopSearchButton.XYFocusLeft = TopHomeButton;
-            TopSearchButton.XYFocusRight = TopLibraryButton;
-            TopLibraryButton.XYFocusLeft = TopSearchButton;
-            TopLibraryButton.XYFocusRight = TopAddonsButton;
-            TopAddonsButton.XYFocusLeft = TopLibraryButton;
-            TopAddonsButton.XYFocusRight = TopSettingsButton;
-            TopSettingsButton.XYFocusLeft = TopAddonsButton;
-            TopSettingsButton.XYFocusRight = TopProfileButton;
-            TopProfileButton.XYFocusLeft = TopSettingsButton;
-            AddonsButton.XYFocusRight = AddonSyncAccountButton;
-            AddonSyncAccountButton.XYFocusLeft = AddonsButton;
             AddonSyncAccountButton.XYFocusRight = AddProviderButton;
             AddonSyncAccountButton.XYFocusDown = AddonCards;
             AddProviderButton.XYFocusLeft = AddonSyncAccountButton;
             AddProviderButton.XYFocusDown = AddonCards;
-            AddonUrlsBox.XYFocusLeft = AddonsButton;
             AddonUrlsBox.XYFocusDown = SaveProvidersButton;
             SaveProvidersButton.XYFocusUp = AddonUrlsBox;
-            SaveProvidersButton.XYFocusLeft = AddonsButton;
             SaveProvidersButton.XYFocusRight = SyncProvidersButton;
             SyncProvidersButton.XYFocusUp = AddonUrlsBox;
             SyncProvidersButton.XYFocusLeft = SaveProvidersButton;
@@ -87,7 +73,7 @@ public sealed partial class MainPage : Page
             BuildSearchKeyboard();
             MovieSkeletons.ItemsSource = SeriesSkeletons.ItemsSource = Enumerable.Range(0, 8).ToList();
             _memoryTimer.Tick += (_, _) => UpdateMemory();
-            SystemNavigationManager.GetForCurrentView().BackRequested += BackRequested;
+            NavigationCacheMode = NavigationCacheMode.Required;
             Loaded += PageLoaded;
         }
         catch (Exception ex)
@@ -110,7 +96,7 @@ public sealed partial class MainPage : Page
             return;
 
         _lastFocusedItem = null;
-        TopHomeButton.Focus(FocusState.Programmatic);
+        Shell?.FocusContent();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -126,7 +112,7 @@ public sealed partial class MainPage : Page
     {
         if (_startupCompleted) return;
         _startupCompleted = true;
-        TopHomeButton.Focus(FocusState.Programmatic);
+        Shell?.FocusContent();
         // Catalog and server checks are independent, so start both without making
         // the first screen wait for a sleeping hosted server.
         _ = LoadHomeAsync();
@@ -266,7 +252,7 @@ public sealed partial class MainPage : Page
             DiscoverStatusText.Text = "Enter a movie or series title to search.";
             return;
         }
-        SetSelectedNavigation(DiscoverButton);
+        Shell?.SelectSection("Discover");
         ShowPanel(DiscoverPanel, "Discover", "Find your next movie or series");
         SearchKeyboardPanel.Visibility = Visibility.Collapsed;
         SetDiscoverResultsVisible(true);
@@ -358,34 +344,22 @@ public sealed partial class MainPage : Page
         return null;
     }
 
-    private void TopNavigationPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        if (sender is Control control && control.IsEnabled && control.Visibility == Visibility.Visible)
-            control.Focus(FocusState.Pointer);
-    }
+    private ShellPage? Shell => Frame?.Tag as ShellPage;
 
-    private void SetSelectedNavigation(Button selected)
+    internal void OpenSection(string section)
     {
-        if (selected == PlaybackLabButton || selected == ServerButton || selected == DiagnosticsButton)
-            selected = SettingsButton;
-
-        foreach (var button in new[] { HomeButton, DiscoverButton, LibraryNavButton, AddonsButton, SettingsButton })
+        var args = new RoutedEventArgs();
+        switch (section)
         {
-            var style = ResolveStyle(ReferenceEquals(button, selected)
-                ? "SelectedIconRailButtonStyle"
-                : "IconRailButtonStyle");
-            if (style is not null)
-                button.Style = style;
+            case "Home": ShowHome(this, args); break;
+            case "Search": ShowDiscover(this, args); break;
+            case "Discover": ShowDiscover(this, args); DiscoverMovieCollectionButton.Focus(FocusState.Programmatic); break;
+            case "Library": ShowLibrary(this, args); break;
+            case "Add-ons": ShowAddons(this, args); break;
+            case "Profile": ShowAccount(this, args); break;
+            case "Settings": ShowSettings(this, args); break;
         }
-
-        var topSelected = selected == HomeButton ? TopHomeButton
-            : selected == DiscoverButton ? TopSearchButton
-            : selected == LibraryNavButton ? TopLibraryButton
-            : selected == AddonsButton ? TopAddonsButton
-            : selected == SettingsButton || selected == ServerButton || selected == PlaybackLabButton || selected == DiagnosticsButton
-                ? TopSettingsButton : null;
-        foreach (var button in new[] { TopHomeButton, TopSearchButton, TopLibraryButton, TopAddonsButton, TopSettingsButton })
-            button.Style = ResolveStyle(ReferenceEquals(button, topSelected) ? "TopNavSelectedButtonStyle" : "TopNavButtonStyle") ?? button.Style;
+        Shell?.SelectSection(section);
     }
 
     private void ToggleSearchKeyboard(object sender, RoutedEventArgs e)
@@ -610,16 +584,11 @@ public sealed partial class MainPage : Page
         var width = Math.Max(1, e.NewSize.Width);
         var height = Math.Max(1, e.NewSize.Height);
         var layout = TvLayout.GetViewportLayout(width, height);
-        var compact = width < 900;
         UpdateHomeGridColumns(width);
         var horizontalInset = layout.HorizontalInset;
 
         // Recalculate all safe areas from the effective viewport rather than
         // assuming a fixed desktop/1080p window. This also protects TV overscan.
-        SidebarColumn.Width = new GridLength(layout.SidebarWidth);
-        var railPadding = compact ? 8 : 12;
-        SidebarSurface.Padding = new Thickness(railPadding, Math.Max(16, height * 0.03),
-            railPadding, Math.Max(16, height * 0.025));
         ContentSurface.Padding = new Thickness(horizontalInset, Math.Max(8, layout.VerticalInset * 0.45),
             horizontalInset, Math.Max(8, layout.VerticalInset * 0.45));
 
@@ -629,19 +598,12 @@ public sealed partial class MainPage : Page
         HeaderActions.Margin = layout.StackHeader ? new Thickness(0, 8, 0, 0) : new Thickness(0, 4, 0, 0);
         HeaderText.Margin = layout.StackHeader ? new Thickness(0) : new Thickness(0, 0, 16, 0);
 
-        // Keep one predictable, uncluttered navigation row for TV use.
-        TopBrandText.Visibility = Visibility.Visible;
-        TopHomeButton.Visibility = Visibility.Visible;
-        TopSearchButton.Visibility = Visibility.Visible;
-        TopLibraryButton.Visibility = Visibility.Visible;
-        TopAddonsButton.Visibility = Visibility.Visible;
-        TopSettingsButton.Visibility = Visibility.Visible;
         PageSubtitle.Visibility = height < 560 ? Visibility.Collapsed : Visibility.Visible;
 
         // Avoid leaving controller focus on a navigation target that just hid.
         var focusedControl = FocusManager.GetFocusedElement() as Control;
         if (focusedControl is not null && focusedControl.Visibility != Visibility.Visible)
-            TopHomeButton.Focus(FocusState.Programmatic);
+            Shell?.FocusContent();
 
         PageTitle.FontSize = Math.Clamp(width * 0.028, 25, height < 620 ? 32 : 44);
         PageTitle.LineHeight = PageTitle.FontSize * 1.3;
@@ -763,7 +725,7 @@ public sealed partial class MainPage : Page
 
     private void ShowSettings(object sender, RoutedEventArgs e)
     {
-        SetSelectedNavigation(SettingsButton);
+        Shell?.SelectSection("Settings");
         ShowPanel(SettingsPanel, "Settings", "Make the TV experience comfortable for you");
     }
 
@@ -873,7 +835,7 @@ public sealed partial class MainPage : Page
         else if (e.Key == VirtualKey.GamepadDPadLeft || e.Key == VirtualKey.GamepadLeftThumbstickLeft)
         {
             e.Handled = true;
-            AddonsButton.Focus(FocusState.Programmatic);
+            Shell?.FocusLeftRail();
         }
     }
 
@@ -1005,7 +967,7 @@ public sealed partial class MainPage : Page
 
     private void ShowServer(object sender, RoutedEventArgs e)
     {
-        SetSelectedNavigation(ServerButton);
+        Shell?.SelectSection("Settings");
         ShowPanel(ServerPanel, "Streaming Service", "Connect your TV to your streaming server");
         StreamingServiceUrlBox.Focus(FocusState.Programmatic);
     }
@@ -1189,7 +1151,7 @@ public sealed partial class MainPage : Page
         _isSyncing = false;
         UpdateAccountNavigation(false);
         SetAccountStatus("Signed out.", AccountStatus.Neutral);
-        SetSelectedNavigation(HomeButton);
+        Shell?.SelectSection("Home");
         ShowPanel(HomePanel, "Home", "Pick up where you left off or find your next favourite");
         if (MovieGrid.Items.Count + SeriesGrid.Items.Count == 0) await LoadHomeAsync();
     }
@@ -1197,14 +1159,14 @@ public sealed partial class MainPage : Page
     private async void ShowHome(object sender, RoutedEventArgs e)
     {
         RefreshContinueWatching();
-        SetSelectedNavigation(HomeButton);
+        Shell?.SelectSection("Home");
         ShowPanel(HomePanel, "Home", "Pick up where you left off or find your next favourite");
         if (MovieGrid.Items.Count + SeriesGrid.Items.Count == 0) await LoadHomeAsync();
     }
 
     private void ShowDiscover(object sender, RoutedEventArgs e)
     {
-        SetSelectedNavigation(DiscoverButton);
+        Shell?.SelectSection("Discover");
         ShowPanel(DiscoverPanel, "Discover", "Find your next movie or series");
         SearchBox.Text = "";
         DiscoverStatusText.Text = "Search for a title or browse a popular collection.";
@@ -1222,14 +1184,6 @@ public sealed partial class MainPage : Page
         SetDiscoverResultsVisible(true);
         SearchBox.Text = "";
         var label = type == "movie" ? "Popular movies" : "Popular series";
-        var selectedTop = TopSearchButton;
-        foreach (var button in new[] { TopHomeButton, TopSearchButton, TopLibraryButton, TopAddonsButton, TopSettingsButton })
-            button.Style = ResolveStyle(ReferenceEquals(button, selectedTop) ? "TopNavSelectedButtonStyle" : "TopNavButtonStyle") ?? button.Style;
-        if (selectedTop.Visibility == Visibility.Visible)
-        {
-            selectedTop.XYFocusDown = SearchBox;
-            SearchBox.XYFocusUp = selectedTop;
-        }
         BeginRequest("Loading " + label.ToLowerInvariant());
         var request = _request!;
         DiscoverGrid.ItemsSource = null;
@@ -1278,20 +1232,20 @@ public sealed partial class MainPage : Page
         var items = PrototypeSettings.GetLibrary();
         LibraryGrid.ItemsSource = items;
         EmptyLibraryText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SetSelectedNavigation(LibraryNavButton);
+        Shell?.SelectSection("Library");
         ShowPanel(LibraryPanel, "My library", "Titles saved locally on this device");
     }
 
     private void ShowPlaybackLab(object sender, RoutedEventArgs e)
     {
-        SetSelectedNavigation(PlaybackLabButton);
+        Shell?.SelectSection("Settings");
         ShowPanel(PlaybackLabPanel, "Playback lab", "Test a direct stream through the native media pipeline");
         DirectUrlBox.Focus(FocusState.Programmatic);
     }
 
     private void ShowAddons(object sender, RoutedEventArgs e)
     {
-        SetSelectedNavigation(AddonsButton);
+        Shell?.SelectSection("Add-ons");
         UpdateAddonSummary();
         ShowPanel(AddonsPanel, "Add-ons", "Manage your installed providers");
         RenderAddonCards();
@@ -1568,7 +1522,7 @@ public sealed partial class MainPage : Page
 
     private void ShowAccount(object sender, RoutedEventArgs e)
     {
-        SetSelectedNavigation(SettingsButton);
+        Shell?.SelectSection("Profile");
         ShowPanel(AccountPanel, _isSignedIn ? "Profile" : "Login",
             _isSignedIn ? "Manage your signed-in Stremio account" : "Sign in and synchronize your configured add-ons");
     }
@@ -1607,9 +1561,9 @@ public sealed partial class MainPage : Page
 
     private void ShowDiagnostics(object sender, RoutedEventArgs e)
     {
-        SetSelectedNavigation(DiagnosticsButton);
+        Shell?.SelectSection("Settings");
         ShowPanel(DiagnosticsPanel, "Diagnostics", "Bounded in-memory event log");
-        SettingsButton.Focus(FocusState.Programmatic);
+        Shell?.FocusLeftRail();
         UpdateMemory();
         _memoryTimer.Start();
     }
@@ -1655,32 +1609,6 @@ public sealed partial class MainPage : Page
         // This makes D-pad Up/Down predictable even when responsive layouts move
         // controls into a different row or column.
         var firstControl = FocusManager.FindFirstFocusableElement(panel) as Control;
-        var topNavigationTarget = ReferenceEquals(panel, HomePanel) ? TopHomeButton
-            : ReferenceEquals(panel, DiscoverPanel) ? TopSearchButton
-            : ReferenceEquals(panel, LibraryPanel) ? TopLibraryButton
-            : ReferenceEquals(panel, AddonsPanel) ? TopAddonsButton
-            : ReferenceEquals(panel, SettingsPanel) ? TopSettingsButton
-            : null;
-        if (firstControl is not null && topNavigationTarget is not null &&
-            topNavigationTarget.Visibility == Visibility.Visible && topNavigationTarget.IsEnabled)
-        {
-            topNavigationTarget.XYFocusDown = firstControl;
-            firstControl.XYFocusUp = topNavigationTarget;
-        }
-
-        var sideNavigationTarget = ReferenceEquals(panel, HomePanel) ? HomeButton
-            : ReferenceEquals(panel, DiscoverPanel) ? DiscoverButton
-            : ReferenceEquals(panel, LibraryPanel) ? LibraryNavButton
-            : ReferenceEquals(panel, AddonsPanel) ? AddonsButton
-            : ReferenceEquals(panel, SettingsPanel) ? SettingsButton
-            : null;
-        if (firstControl is not null && sideNavigationTarget is not null &&
-            sideNavigationTarget.Visibility == Visibility.Visible && sideNavigationTarget.IsEnabled)
-        {
-            sideNavigationTarget.XYFocusRight = firstControl;
-            firstControl.XYFocusLeft = sideNavigationTarget;
-        }
-
         if (focusWasInContent && firstControl is not null)
             firstControl.Focus(FocusState.Programmatic);
     }
@@ -1705,37 +1633,30 @@ public sealed partial class MainPage : Page
         MemoryText.Text = $"Memory  {used:N1} MB / {limit:N1} MB  ({used / limit:P1})";
     }
 
-    private void BackRequested(object? sender, BackRequestedEventArgs e)
+    internal bool TryGoBack()
     {
-        if (!ReferenceEquals(Frame.Content, this)) return;
         if (SearchKeyboardPanel.Visibility == Visibility.Visible)
         {
-            e.Handled = true;
             SearchKeyboardPanel.Visibility = Visibility.Collapsed;
             SetDiscoverResultsVisible(_discoverHasResults);
             KeyboardButton.Focus(FocusState.Programmatic);
-            return;
+            return true;
         }
         if (ServerPanel.Visibility == Visibility.Visible || PlaybackLabPanel.Visibility == Visibility.Visible ||
             DiagnosticsPanel.Visibility == Visibility.Visible)
         {
             var returnTarget = ServerPanel.Visibility == Visibility.Visible ? ServerButton :
                 PlaybackLabPanel.Visibility == Visibility.Visible ? PlaybackLabButton : DiagnosticsButton;
-            e.Handled = true;
             ShowSettings(this, new RoutedEventArgs());
             returnTarget.Focus(FocusState.Programmatic);
         }
-        else if (Frame.CanGoBack)
-        {
-            e.Handled = true;
-            Frame.GoBack();
-        }
         else if (HomePanel.Visibility != Visibility.Visible)
         {
-            e.Handled = true;
             ShowHome(this, new RoutedEventArgs());
-            TopHomeButton.Focus(FocusState.Programmatic);
+            Shell?.FocusContent();
         }
+        else return false;
+        return true;
     }
 
     private static async Task ShowErrorAsync(string title, string message)

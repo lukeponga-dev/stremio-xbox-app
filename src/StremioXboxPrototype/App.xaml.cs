@@ -74,7 +74,7 @@ sealed partial class App : Application
 
             if (frame.Content is null)
             {
-                frame.Navigate(typeof(MainPage));
+                frame.Navigate(typeof(ShellPage));
             }
 
             Window.Current.Activate();

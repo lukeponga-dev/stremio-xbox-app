@@ -56,14 +56,15 @@
             </Rectangle.Fill>
         </Rectangle>
 
-        <Grid x:Name="DetailsContent" Margin="40,22,40,22" RowSpacing="8">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled">
+        <Grid x:Name="DetailsContent" Margin="48,27,48,27" RowSpacing="8">
             <Grid.RowDefinitions>
-                <RowDefinition Height="40" />
-                <RowDefinition Height="190" />
-                <RowDefinition Height="48" />
-                <RowDefinition Height="154" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="32" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Compact application bar -->
@@ -75,7 +76,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE8B7;" FontSize="25" Foreground="#00A8E8" />
-                    <TextBlock Text="OpenStream TV" Foreground="White" FontSize="23"
+                    <TextBlock Text="Watch Stream" Foreground="White" FontSize="23"
                                FontWeight="Bold" VerticalAlignment="Center" />
                 </StackPanel>
                 <TextBlock x:Name="BreadcrumbText" Grid.Column="1" Text="Discover  &gt;  Details"
@@ -115,7 +116,7 @@
 
             <!-- Horizontal season pills: D-pad left/right, A selects -->
             <Grid x:Name="SeriesSelectionPanel" Grid.Row="2" Visibility="Collapsed">
-                <ListView x:Name="SeasonRail" SelectionMode="Single" IsItemClickEnabled="True"
+                <ListView x:Name="SeasonRail" GotFocus="ShelfFocusChanged" LostFocus="ShelfFocusChanged" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="SeasonItemClick" SelectionChanged="SeasonSelectionChanged"
                           ItemContainerStyle="{StaticResource SeasonPillItemStyle}"
                           Background="Transparent" BorderThickness="0" IsTabStop="True"
@@ -145,7 +146,7 @@
 
             <!-- Horizontal episode cards -->
             <Grid x:Name="EpisodeRailPanel" Grid.Row="3" Visibility="Collapsed">
-                <ListView x:Name="EpisodeRail" SelectionMode="Single" IsItemClickEnabled="True"
+                <ListView x:Name="EpisodeRail" GotFocus="ShelfFocusChanged" LostFocus="ShelfFocusChanged" SelectionMode="Single" IsItemClickEnabled="True"
                           ItemClick="EpisodeItemClick" SelectionChanged="EpisodeSelectionChanged"
                           ItemContainerStyle="{StaticResource EpisodeCardItemStyle}"
                           Background="Transparent" BorderThickness="0" IsTabStop="True"
@@ -161,23 +162,24 @@
                     </ListView.ItemsPanel>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="models:EpisodeOption">
-                            <Border Width="252" Height="138" Background="#F01B2734"
+                            <Border Width="252" Height="204" Background="#F01B2734"
                                     BorderBrush="#526176" BorderThickness="1" CornerRadius="9">
                                 <Grid>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="68" />
-                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="141.75" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid>
-                                        <Image Source="{Binding ThumbnailImage}" Stretch="UniformToFill" />
+                                        <Image Source="{x:Bind ThumbnailImage}" Stretch="UniformToFill" />
                                         <Rectangle Fill="#770B0F14" />
                                         <StackPanel Orientation="Horizontal" Spacing="10"
                                                     VerticalAlignment="Bottom" Margin="10,0,10,8">
-                                            <TextBlock Text="{Binding EpisodeBadge}" Foreground="White"
+                                            <TextBlock Text="{x:Bind EpisodeBadge}" Foreground="White"
                                                        FontSize="14" FontWeight="Bold" />
-                                            <TextBlock Text="{Binding EpisodeRuntimeText}" Foreground="White"
+                                            <TextBlock Text="{x:Bind EpisodeRuntimeText}" Foreground="White"
                                                        FontSize="13" />
                                         </StackPanel>
+                                        <ProgressBar VerticalAlignment="Bottom" Height="4" Value="{x:Bind Progress}" Visibility="{x:Bind ProgressVisibility}" />
                                     </Grid>
                                     <StackPanel Grid.Row="1" Padding="10,6" Spacing="2">
                                         <TextBlock Text="{x:Bind EpisodeBadge}" Foreground="#80DFFF"
@@ -197,24 +199,21 @@
                 </ListView>
             </Grid>
 
-            <!-- Streams 65% / About 35% -->
-            <Grid x:Name="DetailsSections" Grid.Row="4" ColumnSpacing="24">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.86*" />
-                    <ColumnDefinition Width="1*" />
-                </Grid.ColumnDefinitions>
+            <!-- Stream sources and title metadata -->
+            <Grid x:Name="DetailsSections" Grid.Row="4" RowSpacing="18">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
 
                 <Grid x:Name="StreamsPanel" RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="Streams from Addons" Foreground="White"
+                        <TextBlock x:Name="StreamsHeading" Text="Streams" Foreground="White"
                                    FontSize="24" FontWeight="Bold" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"
                                     Spacing="10">
@@ -225,13 +224,15 @@
                         </StackPanel>
                     </Grid>
                     <ListView x:Name="StreamList" Grid.Row="1" SelectionMode="Single" IsItemClickEnabled="True"
+                              ScrollViewer.HorizontalScrollMode="Enabled" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                               IsTabStop="True" ItemClick="PlayStream"
                               ContainerContentChanging="StreamContainerChanging"
                               Background="Transparent" BorderThickness="0" Foreground="White"
                               XYFocusKeyboardNavigation="Enabled">
                         <ListView.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <ItemsStackPanel Orientation="Vertical" />
+                                <ItemsStackPanel Orientation="Horizontal" />
                             </ItemsPanelTemplate>
                         </ListView.ItemsPanel>
                         <ListView.ItemContainerStyle>
@@ -240,7 +241,7 @@
                                 <Setter Property="Background" Value="Transparent" />
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                 <Setter Property="Padding" Value="0" />
-                                <Setter Property="Margin" Value="0,0,0,7" />
+                                <Setter Property="Margin" Value="4,4,10,6" />
                                 <Setter Property="MinHeight" Value="76" />
                                 <Setter Property="IsTabStop" Value="True" />
                                 <Setter Property="UseSystemFocusVisuals" Value="True" />
@@ -250,7 +251,7 @@
                         </ListView.ItemContainerStyle>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="models:StreamItem">
-                                <Border Background="#E61B2734" BorderBrush="#435366"
+                                <Border Width="320" MinHeight="108" Background="#E61B2734" BorderBrush="#435366"
                                         BorderThickness="1" CornerRadius="9" Padding="12,8">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -271,7 +272,7 @@
                                         </StackPanel>
                                         <Border Grid.Column="1" Background="#00A8E8" CornerRadius="7"
                                                 Padding="15,7" VerticalAlignment="Center">
-                                            <TextBlock Text="A  Play" Foreground="White"
+                                            <TextBlock Text="Play" Foreground="White"
                                                        FontSize="15" FontWeight="Bold" />
                                         </Border>
                                     </Grid>
@@ -281,7 +282,7 @@
                     </ListView>
                 </Grid>
 
-                <StackPanel x:Name="AboutPanel" Grid.Column="1" Spacing="8">
+                <StackPanel x:Name="AboutPanel" Grid.Row="1" Spacing="8">
                     <TextBlock Text="About" Foreground="White" FontSize="24" FontWeight="Bold" />
                     <Border Background="#E6101722" BorderBrush="#435366"
                             BorderThickness="1" CornerRadius="10" Padding="16">
@@ -308,5 +309,6 @@
                 </StackPanel>
             </Grid>
         </Grid>
+        </ScrollViewer>
     </Grid>
 </Page>

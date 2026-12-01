@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<!-- Purpose: Defines the UWP/MSIX build, NativeAOT, platform, package, and deployment settings. -->
 
@@ -50,7 +50,7 @@
 
 		<GenerateTestArtifacts>False</GenerateTestArtifacts>
 
-		<AppxBundle>Auto</AppxBundle>
+		<AppxBundle>Always</AppxBundle>
 		<AppxBundlePlatforms>x64</AppxBundlePlatforms>
 
 		<AppInstallerUri>C:\Users\lukeg\source\repos\stremio-xbox-prototype\stremio-xbox-prototype\src\StremioXboxPrototype\bin</AppInstallerUri>

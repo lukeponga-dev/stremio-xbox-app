@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/StremioXboxPrototype/Services/StreamQueries.cs" Link="StreamQueries.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/StreamPlaybackOrder.cs" Link="StreamPlaybackOrder.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/StreamSeederCount.cs" Link="StreamSeederCount.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/StreamFileSize.cs" Link="StreamFileSize.cs" />

@@ -20,6 +20,12 @@ public static class PrototypeSettings
     private const string RemoteHttpsKey = "RemoteHttps";
     private const string TorrentProfileKey = "TorrentProfile";
 
+    public static string? GetSelectedEpisode(string seriesId) =>
+        ApplicationData.Current.LocalSettings.Values[AccountKey("Episode:" + seriesId, null)] as string;
+
+    public static void SaveSelectedEpisode(string seriesId, string videoId) =>
+        ApplicationData.Current.LocalSettings.Values[AccountKey("Episode:" + seriesId, null)] = videoId;
+
     public static string GetStreamingCache() =>
         ApplicationData.Current.LocalSettings.Values[StreamingCacheKey] as string ?? "2GB";
 

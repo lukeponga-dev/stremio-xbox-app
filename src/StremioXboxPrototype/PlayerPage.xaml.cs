@@ -17,6 +17,8 @@ namespace StremioXboxPrototype;
 public sealed partial class PlayerPage : Page
 {
     private static readonly HttpClient MediaProbe = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly TimeSpan NativeOpenTimeout = TimeSpan.FromSeconds(30);
+    private readonly Stopwatch _nativeOpenTimer = new();
     private readonly Stopwatch _openTimer = new();
     private PlaybackRequest? _request;
     private CancellationTokenSource? _opening;
@@ -127,6 +129,8 @@ public sealed partial class PlayerPage : Page
             _playbackItem = new MediaPlaybackItem(mediaSource);
             _playbackItem.AudioTracksChanged += AudioTracksChanged;
             _playbackItem.TimedMetadataTracksChanged += TimedMetadataTracksChanged;
+            SetLoadingStage("Starting the Xbox media player");
+            _nativeOpenTimer.Restart();
             Player.Source = _playbackItem;
         }
         catch (OperationCanceledException) when (opening.IsCancellationRequested) { }
@@ -150,6 +154,7 @@ public sealed partial class PlayerPage : Page
     {
         // Capture the final position before clearing the media source resets it.
         SaveProgress();
+        _nativeOpenTimer.Reset();
         _progressTimer.Stop();
         _active = false;
         _opening?.Cancel();
@@ -182,6 +187,7 @@ public sealed partial class PlayerPage : Page
             await Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, () =>
             {
                 if (!_active) return;
+                _nativeOpenTimer.Reset();
                 _mediaReady = true;
                 var duration = sender.PlaybackSession.NaturalDuration;
                 PlaybackProgressSlider.Maximum = Math.Max(1, duration.TotalSeconds);
@@ -219,7 +225,7 @@ public sealed partial class PlayerPage : Page
         var detail = string.IsNullOrWhiteSpace(args.ErrorMessage)
             ? args.Error.ToString()
             : $"{args.Error} ({args.ErrorMessage})";
-        var source = _request?.Uri.AbsoluteUri ?? "unknown source";
+        var source = _request?.Uri.Host ?? "unknown source";
         DiagnosticsService.Current.Error("player", $"Media failed: {detail}; source={source}");
         try
         {
@@ -237,8 +243,13 @@ public sealed partial class PlayerPage : Page
         _loadingTimer.Stop();
         _progressTimer.Stop();
         _overlayTimer?.Stop();
+        SaveProgress();
         _active = false;
         _mediaReady = false;
+        _nativeOpenTimer.Reset();
+        Player.Source = null;
+        BackSourcesButton.Visibility = Visibility.Visible;
+        BackSourcesButton.Focus(FocusState.Keyboard);
         ArtworkSpinner.IsActive = false;
         LoadingIndicator.Visibility = Visibility.Collapsed;
         StatusOverlay.Visibility = Visibility.Visible;
@@ -548,18 +559,21 @@ public sealed partial class PlayerPage : Page
         if (Frame.CanGoBack) Frame.GoBack();
     }
 
+    internal bool CloseOptions()
+    {
+        if (PlaybackOptionsPanel.Visibility != Visibility.Visible) return false;
+        PlaybackOptionsPanel.Visibility = Visibility.Collapsed;
+        ShowPlaybackChrome(hideAutomatically: true);
+        return true;
+    }
+
     private void PlayerPageKeyDown(object sender, Windows.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
         // Leave standard transport input (A, D-pad, shoulders and triggers) to
         // MediaPlayerElement's built-in Xbox transport controls.
         if (e.Key == VirtualKey.GamepadB || e.Key == VirtualKey.Escape)
         {
-            if (PlaybackOptionsPanel.Visibility == Visibility.Visible)
-            {
-                PlaybackOptionsPanel.Visibility = Visibility.Collapsed;
-                ShowPlaybackChrome(hideAutomatically: true);
-            }
-            else if (Frame.CanGoBack)
+            if (!CloseOptions() && Frame.CanGoBack)
             {
                 Frame.GoBack();
             }
@@ -685,6 +699,11 @@ public sealed partial class PlayerPage : Page
     private void UpdateLoadingStatus()
     {
         if (!_active || _mediaReady) return;
+        if (_nativeOpenTimer.IsRunning && _nativeOpenTimer.Elapsed >= NativeOpenTimeout)
+        {
+            ShowFailure("The Xbox media player could not open this source within 30 seconds");
+            return;
+        }
         var seconds = Math.Max(0, (int)(DateTimeOffset.UtcNow - _loadingStartedAt).TotalSeconds);
         StatusText.Text = $"{_loadingStage} · {seconds}s";
     }

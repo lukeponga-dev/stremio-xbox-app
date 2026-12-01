@@ -28,14 +28,17 @@ public sealed class SeasonOption : INotifyPropertyChanged
 
 public sealed class EpisodeOption
 {
-    public EpisodeOption(VideoItem video, Uri? fallbackThumbnail)
+    public EpisodeOption(VideoItem video, Uri? fallbackThumbnail, double progress)
     {
         Video = video;
+        Progress = progress;
         var thumbnail = Uri.TryCreate(video.Thumbnail, UriKind.Absolute, out var uri)
             ? uri : fallbackThumbnail;
         ThumbnailImage = thumbnail is null ? null : new BitmapImage(thumbnail);
     }
 
+    public double Progress { get; }
+    public Windows.UI.Xaml.Visibility ProgressVisibility => Progress > 0 ? Windows.UI.Xaml.Visibility.Visible : Windows.UI.Xaml.Visibility.Collapsed;
     public VideoItem Video { get; }
     public BitmapImage? ThumbnailImage { get; }
     public string EpisodeBadge => Video.EpisodeBadge;

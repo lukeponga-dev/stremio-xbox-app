@@ -17,7 +17,9 @@ public sealed partial class DetailsPage : Page
     private CancellationTokenSource? _request;
     private CancellationTokenSource? _metadataRequest;
     private bool _isOpeningStream;
-    private bool _hasReceivedInitialFocus;
+    private StreamItem? _returnSource;
+    private bool _restoreSourceFocus;
+    private string? _resultsVideoId;
     private bool _isUpdatingSelectors;
     private WatchProgress? _resume;
     private List<VideoItem> _seriesVideos = new();
@@ -26,13 +28,21 @@ public sealed partial class DetailsPage : Page
     public DetailsPage()
     {
         InitializeComponent();
+        NavigationCacheMode = NavigationCacheMode.Required;
         Loaded += DetailsPageLoaded;
     }
 
     private void DetailsPageLoaded(object sender, RoutedEventArgs e)
     {
-        if (_hasReceivedInitialFocus) return;
-        _hasReceivedInitialFocus = true;
+        if (_restoreSourceFocus && _returnSource is not null)
+        {
+            _restoreSourceFocus = false;
+            StreamList.SelectedItem = _returnSource;
+            StreamList.ScrollIntoView(_returnSource);
+            StreamList.UpdateLayout();
+            if (StreamList.ContainerFromItem(_returnSource) is Control source && source.Focus(FocusState.Keyboard)) return;
+            if (StreamList.Focus(FocusState.Keyboard)) return;
+        }
         LoadStreamsButton.Focus(FocusState.Programmatic);
     }
 
@@ -57,11 +67,20 @@ public sealed partial class DetailsPage : Page
         }
     }
 
+    private void ShelfFocusChanged(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is not ListViewItem card) return;
+        card.CenterPoint = new System.Numerics.Vector3((float)card.ActualWidth / 2, (float)card.ActualHeight / 2, 0);
+        card.ScaleTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(120) };
+        card.Scale = card.FocusState == FocusState.Unfocused
+            ? System.Numerics.Vector3.One : new System.Numerics.Vector3(1.04f, 1.04f, 1);
+    }
+
     private void MoveSeason(int delta)
     {
         if (SeasonRail.Items.Count == 0) return;
         var current = Math.Max(0, SeasonRail.SelectedIndex);
-        var next = Math.Clamp(current + delta, 0, SeasonRail.Items.Count - 1);
+        var next = (current + delta + SeasonRail.Items.Count) % SeasonRail.Items.Count;
         if (next == current) return;
         SeasonRail.SelectedIndex = next;
         if (SeasonRail.ContainerFromIndex(next) is Control container)
@@ -72,6 +91,17 @@ public sealed partial class DetailsPage : Page
     {
         base.OnNavigatedTo(e);
         ResetStreamOpening();
+        if (e.NavigationMode == NavigationMode.Back && _returnSource is not null &&
+            e.Parameter is MetaItem previous && _item is not null && previous.Id == _item.Id && previous.Type == _item.Type)
+        {
+            _restoreSourceFocus = true;
+            BusyIndicator.IsActive = false;
+            StreamStatusText.Text = DescribeStreams(StreamList.Items.OfType<StreamItem>().ToList(), false);
+            return;
+        }
+        _returnSource = null;
+        _restoreSourceFocus = false;
+        _resultsVideoId = null;
 
         _metadataRequest?.Cancel();
         _request?.Cancel();
@@ -93,7 +123,8 @@ public sealed partial class DetailsPage : Page
             return;
         }
 
-        _resume = _item.WatchProgress;
+        _resume = PrototypeSettings.GetWatchHistory().FirstOrDefault(progress =>
+            progress.Item.Type == _item.Type && progress.Item.Id == _item.Id) ?? _item.WatchProgress;
         ApplyItem(_item);
         UpdateLibraryButton();
 
@@ -103,7 +134,8 @@ public sealed partial class DetailsPage : Page
             {
                 var complete = await _client.GetMetaAsync(_item.Type, _item.Id, metadataRequest.Token);
                 metadataRequest.Token.ThrowIfCancellationRequested();
-                if (complete is not null)
+                if (complete is not null && complete.Id == _item.Id && complete.Type == _item.Type &&
+                    _request is null && _resultsVideoId is null)
                 {
                     _item = complete;
                     ApplyItem(complete);
@@ -119,7 +151,8 @@ public sealed partial class DetailsPage : Page
             }
 
             metadataRequest.Token.ThrowIfCancellationRequested();
-            await LoadStreamsAsync();
+            if (!string.Equals(_item.Type, "series", StringComparison.OrdinalIgnoreCase) &&
+                _request is null && _resultsVideoId is null) await LoadStreamsAsync();
         }
         catch (OperationCanceledException) when (metadataRequest.IsCancellationRequested)
         {
@@ -171,7 +204,7 @@ public sealed partial class DetailsPage : Page
         var isSeries = string.Equals(item.Type, "series", StringComparison.OrdinalIgnoreCase);
         _seriesVideos = isSeries
             ? item.Videos
-                .Where(video => !string.IsNullOrWhiteSpace(video.Id))
+                .Where(video => EpisodeIdentity.Resolve(item.Id, video) is not null)
                 .OrderBy(video => GetSeasonNumber(video))
                 .ThenBy(GetEpisodeNumber)
                 .ToList()
@@ -193,7 +226,8 @@ public sealed partial class DetailsPage : Page
 
             VideoItem? resumeVideo = _seriesVideos.FirstOrDefault(video =>
                 string.Equals(video.Id, _resume?.VideoId, StringComparison.Ordinal));
-            var defaultVideo = resumeVideo
+            var savedId = PrototypeSettings.GetSelectedEpisode(item.Id);
+            var defaultVideo = _seriesVideos.FirstOrDefault(video => video.Id == savedId) ?? resumeVideo
                 ?? _seriesVideos.FirstOrDefault(video => GetSeasonNumber(video) == 1 && GetEpisodeNumber(video) == 1)
                 ?? _seriesVideos.FirstOrDefault(video => GetSeasonNumber(video) > 0)
                 ?? _seriesVideos.FirstOrDefault();
@@ -217,6 +251,7 @@ public sealed partial class DetailsPage : Page
         }
 
         UpdateHeroPlayLabel();
+        if (isSeries) ResetEpisodeSources();
         ConfigureControllerFocus();
     }
 
@@ -234,7 +269,8 @@ public sealed partial class DetailsPage : Page
             .ToList();
 
         var fallbackThumbnail = Uri.TryCreate(_item?.Background, UriKind.Absolute, out var uri) ? uri : null;
-        var options = episodes.Select(video => new EpisodeOption(video, fallbackThumbnail)).ToList();
+        var options = episodes.Select(video => new EpisodeOption(video, fallbackThumbnail,
+            _resume?.VideoId == video.Id ? _resume.Percent : 0)).ToList();
         EpisodeRail.ItemsSource = options;
         var selected = preferred is not null && episodes.Any(video => video.Id == preferred.Id)
             ? episodes.First(video => video.Id == preferred.Id)
@@ -248,28 +284,12 @@ public sealed partial class DetailsPage : Page
         ConfigureControllerFocus();
     }
 
-    private static bool TryParseEpisodeId(string seriesId, string? videoId, out int season, out int episode)
-    {
-        season = 0;
-        episode = 0;
-        if (string.IsNullOrWhiteSpace(seriesId) || string.IsNullOrWhiteSpace(videoId))
-            return false;
-
-        var parts = videoId.Split(':');
-        return parts.Length == 3
-            && string.Equals(parts[0], seriesId, StringComparison.Ordinal)
-            && int.TryParse(parts[1], out season)
-            && season >= 0
-            && int.TryParse(parts[2], out episode)
-            && episode >= 0;
-    }
-
     private int GetSeasonNumber(VideoItem video)
     {
         if (video.Season.HasValue)
             return video.Season.Value;
 
-        if (_item is not null && TryParseEpisodeId(_item.Id, video.Id, out var season, out _))
+        if (_item is not null && EpisodeIdentity.TryParse(_item.Id, video.Id, out var season, out _))
             return season;
 
         return 1;
@@ -280,7 +300,7 @@ public sealed partial class DetailsPage : Page
         if (video.Episode.HasValue)
             return video.Episode.Value;
 
-        if (_item is not null && TryParseEpisodeId(_item.Id, video.Id, out _, out var episode))
+        if (_item is not null && EpisodeIdentity.TryParse(_item.Id, video.Id, out _, out var episode))
             return episode;
 
         return int.MaxValue;
@@ -298,7 +318,7 @@ public sealed partial class DetailsPage : Page
         }
 
         if (_selectedVideo is VideoItem selectedVideo &&
-            (TryParseEpisodeId(_item.Id, selectedVideo.Id, out _, out _) ||
+            (EpisodeIdentity.TryParse(_item.Id, selectedVideo.Id, out _, out _) ||
              GetEpisodeNumber(selectedVideo) != int.MaxValue))
         {
             var season = GetSeasonNumber(selectedVideo);
@@ -350,7 +370,7 @@ public sealed partial class DetailsPage : Page
             SeasonRail.SelectedItem = season;
     }
 
-    private async void SeasonSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void SeasonSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isUpdatingSelectors || _item is null ||
             SeasonRail.SelectedItem is not SeasonOption season)
@@ -367,16 +387,19 @@ public sealed partial class DetailsPage : Page
             _isUpdatingSelectors = false;
         }
 
-        await LoadStreamsAsync();
+        if (_selectedVideo is not null) PrototypeSettings.SaveSelectedEpisode(_item.Id, _selectedVideo.Id);
+        ResetEpisodeSources();
     }
 
-    private void EpisodeItemClick(object sender, ItemClickEventArgs e)
+    private async void EpisodeItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is EpisodeOption option)
-            EpisodeRail.SelectedItem = option;
+        if (e.ClickedItem is not EpisodeOption option) return;
+        EpisodeRail.SelectedItem = option;
+        if (_request is null && StreamList.Items.Count == 0)
+            await LoadStreamsAsync();
     }
 
-    private async void EpisodeSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void EpisodeSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isUpdatingSelectors || EpisodeRail.SelectedItem is not EpisodeOption option)
             return;
@@ -385,8 +408,23 @@ public sealed partial class DetailsPage : Page
             return;
 
         _selectedVideo = video;
+        if (_item is not null) PrototypeSettings.SaveSelectedEpisode(_item.Id, video.Id);
         UpdateHeroPlayLabel();
-        await LoadStreamsAsync();
+        ResetEpisodeSources();
+    }
+
+    private void ResetEpisodeSources()
+    {
+        _request?.Cancel();
+        _request = null;
+        _resultsVideoId = null;
+        StreamList.ItemsSource = null;
+        BusyIndicator.IsActive = false;
+        LoadStreamsButton.IsEnabled = GetSelectedVideoId() is not null;
+        StreamsHeading.Text = _selectedVideo is null ? "Streams" : $"Streams for {_selectedVideo.EpisodeBadge}";
+        StreamStatusText.Text = LoadStreamsButton.IsEnabled
+            ? "Select the episode to see sources, or choose Play."
+            : "No verified episode is available.";
     }
 
     private string? GetSelectedVideoId()
@@ -395,7 +433,7 @@ public sealed partial class DetailsPage : Page
         if (!string.Equals(_item.Type, "series", StringComparison.OrdinalIgnoreCase))
             return _item.Id;
 
-        return (EpisodeRail.SelectedItem as EpisodeOption)?.Video.Id ?? _selectedVideo?.Id;
+        return EpisodeIdentity.Resolve(_item.Id, (EpisodeRail.SelectedItem as EpisodeOption)?.Video);
     }
 
     private async void PlayFirstStream(object sender, RoutedEventArgs e)
@@ -406,8 +444,9 @@ public sealed partial class DetailsPage : Page
             return;
         }
 
-        await LoadStreamsAsync();
-        if (StreamList.Items.Count > 0 && StreamList.Items[0] is StreamItem available)
+        var requestedId = GetSelectedVideoId();
+        if (_request is not null || !await LoadStreamsAsync()) return;
+        if (ReferenceEquals(Frame?.Content, this) && requestedId == _resultsVideoId && StreamList.Items.Count > 0 && StreamList.Items[0] is StreamItem available)
             await PlaySelectedStreamAsync(available);
     }
 
@@ -450,11 +489,13 @@ public sealed partial class DetailsPage : Page
                 ? "Remove from Library" : "Add to Library";
     }
 
-    private async Task LoadStreamsAsync()
+    private async Task<bool> LoadStreamsAsync()
     {
-        if (_item is null) return;
+        if (_item is null) return false;
 
         var videoId = GetSelectedVideoId();
+        _resultsVideoId = null;
+        StreamsHeading.Text = _selectedVideo is null ? "Streams" : $"Streams for {_selectedVideo.EpisodeBadge}";
         if (string.IsNullOrWhiteSpace(videoId))
         {
             _request?.Cancel();
@@ -462,9 +503,9 @@ public sealed partial class DetailsPage : Page
             BusyIndicator.IsActive = false;
             LoadStreamsButton.IsEnabled = true;
             StreamStatusText.Text = string.Equals(_item.Type, "series", StringComparison.OrdinalIgnoreCase)
-                ? "Choose a valid season and episode to search add-ons."
+                ? "No verified episode is selected. Add-ons have not been queried."
                 : "No playable item is selected.";
-            return;
+            return false;
         }
 
         DiagnosticsService.Current.Info("streams", $"Loading {_item.Type} streams for exact video ID {videoId}");
@@ -477,7 +518,7 @@ public sealed partial class DetailsPage : Page
             BusyIndicator.IsActive = false;
             LoadStreamsButton.IsEnabled = true;
             StreamStatusText.Text = "Add a compatible provider from Add-ons, or sign in to sync your configured providers.";
-            return;
+            return false;
         }
 
         var request = new CancellationTokenSource();
@@ -487,25 +528,31 @@ public sealed partial class DetailsPage : Page
         LoadStreamsButton.IsEnabled = false;
         StreamStatusText.Text = $"Searching {addons.Count} add-on(s) for {videoId}…";
 
-        var requests = addons.Select(addon =>
-            GetStreamsFromAddonAsync(addon, _item.Type, videoId, cancellationToken)).ToList();
+        var type = _item.Type;
+        var remaining = addons.Count;
+        var timedOut = 0;
+        var failed = 0;
         var streams = new List<StreamItem>();
 
         try
         {
-            while (requests.Count > 0)
+            await foreach (var result in StreamQueries.FetchAsync(addons, videoId,
+                (addon, id, token) => _client.GetStreamsAsync(addon, type, id, token),
+                TimeSpan.FromSeconds(12), cancellationToken))
             {
-                var completed = await Task.WhenAny(requests);
-                requests.Remove(completed);
                 cancellationToken.ThrowIfCancellationRequested();
-                streams.AddRange((await completed).Where(IsPlayable));
-                cancellationToken.ThrowIfCancellationRequested();
-
+                remaining--;
+                if (result.Status == ProviderStatus.TimedOut) timedOut++;
+                if (result.Status == ProviderStatus.Failed) failed++;
+                streams.AddRange(result.Streams.Where(IsPlayable));
                 var ordered = OrderAndDeduplicateStreams(streams);
+                _resultsVideoId = result.VideoId;
                 StreamList.ItemsSource = ordered;
-                StreamStatusText.Text = DescribeStreams(ordered, requests.Count > 0);
+                LoadStreamsButton.IsEnabled = ordered.Count > 0;
+                StreamStatusText.Text = DescribeStreams(ordered, remaining > 0);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var playable = OrderAndDeduplicateStreams(streams);
             StreamList.ItemsSource = playable;
             StreamStatusText.Text = playable.Count == 0
@@ -514,10 +561,14 @@ public sealed partial class DetailsPage : Page
                   (PrototypeSettings.GetWatchProgress(_item.Type, _item.Id, videoId) is WatchProgress progress
                       ? $"  •  Resume available: {progress.RemainingText}"
                       : "");
+            if (failed + timedOut == addons.Count) StreamStatusText.Text = "No providers responded successfully.";
+            if (timedOut > 0) StreamStatusText.Text += $"  Timed out: {timedOut}.";
+            if (failed > 0) StreamStatusText.Text += $"  Failed: {failed}.";
+            return true;
         }
         catch (OperationCanceledException)
         {
-            // A newer episode selection owns the visible stream list.
+            return false;
         }
         finally
         {
@@ -553,7 +604,7 @@ public sealed partial class DetailsPage : Page
 
     private static List<StreamItem> OrderAndDeduplicateStreams(IEnumerable<StreamItem> streams) =>
         StreamPlaybackOrder.Order(streams)
-            .GroupBy(StreamIdentity, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(StreamIdentity, StringComparer.Ordinal)
             .Select(group => group.First())
             .ToList();
 
@@ -565,24 +616,6 @@ public sealed partial class DetailsPage : Page
             return $"torrent:{stream.InfoHash}:{stream.FileIndex}";
         if (!string.IsNullOrWhiteSpace(stream.Url)) return stream.Url;
         return $"{stream.Provider}:{stream.Name}:{stream.Title}:{stream.Description}";
-    }
-
-    private async Task<IReadOnlyList<StreamItem>> GetStreamsFromAddonAsync(
-        AddonEndpoint addon, string type, string videoId, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await _client.GetStreamsAsync(addon, type, videoId, cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            return Array.Empty<StreamItem>();
-        }
-        catch (Exception exception)
-        {
-            DiagnosticsService.Current.Warn("streams", $"{addon.Name}: {exception.Message}");
-            return Array.Empty<StreamItem>();
-        }
     }
 
     private void StreamContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -603,7 +636,7 @@ public sealed partial class DetailsPage : Page
     {
         if (_item is null || _isOpeningStream) return;
         var selectedVideoId = GetSelectedVideoId();
-        if (string.IsNullOrWhiteSpace(selectedVideoId))
+        if (string.IsNullOrWhiteSpace(selectedVideoId) || selectedVideoId != _resultsVideoId || !StreamList.Items.Contains(stream))
         {
             StreamStatusText.Text = "Choose a valid episode before playing a series stream.";
             return;
@@ -611,6 +644,7 @@ public sealed partial class DetailsPage : Page
 
         DiagnosticsService.Current.Info("streams",
             $"Selected {stream.Provider} source for exact video ID {selectedVideoId}");
+        _returnSource = stream;
         _isOpeningStream = true;
         StreamList.IsEnabled = false;
         LoadStreamsButton.IsEnabled = false;

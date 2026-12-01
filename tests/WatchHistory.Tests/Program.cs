@@ -3,6 +3,60 @@ using StremioXboxPrototype.Services;
 using Windows.Storage;
 
 var checks = 0;
+const string parent = "tt1234567";
+var provider = new AddonEndpoint("test", new Uri("https://example.test/manifest.json"));
+VideoItem Episode(string id, int? s, int? e) => new() { Id = id, Season = s, Episode = e };
+var a = EpisodeIdentity.Resolve(parent, Episode(parent + ":1:1", 1, 1));
+var b = EpisodeIdentity.Resolve(parent, Episode(parent + ":1:2", 1, 2));
+Check(a == parent + ":1:1" && b == parent + ":1:2", "Exact episode identities");
+Check(EpisodeIdentity.Resolve(parent, Episode(parent + ":0:1", 0, 1)) == parent + ":0:1", "Season zero special");
+Check(EpisodeIdentity.Resolve(parent, Episode(parent + ":1:0", null, null)) is null, "Unconfirmed episode zero");
+Check(EpisodeIdentity.Resolve(parent, Episode("tt9876543:1:1", 1, 1)) is null, "Foreign parent rejected");
+Check(EpisodeIdentity.Resolve(parent, Episode(parent + ":1:2", 1, 3)) is null, "Conflicting metadata rejected");
+int calls = 0;
+var late = new TaskCompletionSource<IReadOnlyList<StreamItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+var published = new List<ProviderResult>();
+Task<IReadOnlyList<StreamItem>> Fetch(AddonEndpoint endpoint, string id, CancellationToken token)
+{
+    calls++;
+    return id == a ? late.Task : Task.FromResult<IReadOnlyList<StreamItem>>([new StreamItem { Name = id }]);
+}
+async Task Collect(string? id, CancellationToken token)
+{
+    await foreach (var result in StreamQueries.FetchAsync([provider], id, Fetch, TimeSpan.FromSeconds(5), token))
+        published.Add(result);
+}
+await Collect(EpisodeIdentity.Resolve(parent, Episode("raw title", 1, 1)), default);
+Check(calls == 0, "Invalid identity never reaches a provider");
+using (var oldSelection = new CancellationTokenSource())
+{
+    var old = Collect(a, oldSelection.Token);
+    oldSelection.Cancel();
+    await Collect(b, default);
+    late.SetResult([new StreamItem { Name = a }]);
+    try { await old; } catch (OperationCanceledException) { }
+}
+Check(published.Count == 1 && published[0].VideoId == b && published[0].Streams.Single().Name == b,
+    "Late episode A cannot publish after B becomes active");
+var stalled = new TaskCompletionSource<IReadOnlyList<StreamItem>>(TaskCreationOptions.RunContinuationsAsynchronously);
+var statuses = new List<ProviderStatus>();
+await foreach (var result in StreamQueries.FetchAsync(
+    [provider, provider with { Name = "offline" }, provider with { Name = "empty" }], b,
+    (endpoint, _, _) => endpoint.Name switch
+    {
+        "offline" => Task.FromException<IReadOnlyList<StreamItem>>(new HttpRequestException()),
+        "empty" => Task.FromResult<IReadOnlyList<StreamItem>>([]),
+        _ => stalled.Task
+    }, TimeSpan.FromMilliseconds(50), default))
+    statuses.Add(result.Status);
+stalled.SetResult([]);
+Check(statuses.Count == 3 && statuses.Distinct().Count() == 3, "Empty, failed, and timed-out providers stay distinct");
+
+PrototypeSettings.SaveSelectedEpisode(parent, b!);
+Check(PrototypeSettings.GetSelectedEpisode(parent) == b, "Episode choice persists independently of playback");
+PrototypeSettings.ActiveAccountId = "separate-viewer";
+Check(PrototypeSettings.GetSelectedEpisode(parent) is null, "Episode choice is scoped to viewer");
+PrototypeSettings.ActiveAccountId = null;
 var libraryItems = System.Text.Json.JsonSerializer.Deserialize("""
     [
         {"_id":"legacy","state":{"lastWatched":0}},
@@ -96,14 +150,14 @@ Check(PrototypeSettings.GetWatchHistory().Count == 12, "A malformed entry does n
 foreach (var viewport in new[] { 600d, 960, 1099, 1100, 1280, 1560, 1920, 2560, 3840 })
 {
     var columns = TvLayout.GetHomeGridColumnCount(viewport);
-    var expectedColumns = viewport >= 1100 ? 4 : 3;
+    var expectedColumns = viewport >= 1100 ? 5 : 4;
     var cardWidth = TvLayout.GetHomeGridCardWidth(viewport);
-    var expectedWidth = Math.Clamp((viewport - 28 * (expectedColumns - 1)) / expectedColumns, 180, 360);
+    var expectedWidth = Math.Clamp((viewport - 28 * (expectedColumns - 1)) / expectedColumns, 140, 280);
     Check(columns == expectedColumns && Math.Abs(cardWidth - expectedWidth) < 0.001,
         $"Home grid uses {expectedColumns} columns and correctly sized posters at {viewport}px");
 }
-Check(TvLayout.GetHomeGridColumnCount(double.NaN) == 3 &&
-      Math.Abs(TvLayout.GetHomeGridCardWidth(double.NaN) - (960 - 56) / 3d) < 0.001,
+Check(TvLayout.GetHomeGridColumnCount(double.NaN) == 4 &&
+      Math.Abs(TvLayout.GetHomeGridCardWidth(double.NaN) - (960 - 84) / 4d) < 0.001,
     "Home grid uses safe Xbox-sized defaults before layout");
 foreach (var (width, height) in new[]
 {
@@ -126,9 +180,9 @@ var referenceLayout = TvLayout.GetViewportLayout(1294, 1024);
 var referenceContentWidth = 1294 - referenceLayout.SidebarWidth -
     referenceLayout.ContentGap - referenceLayout.HorizontalInset * 2;
 Check(referenceLayout.SidebarWidth == 0 && referenceLayout.ContentGap == 24 &&
-      TvLayout.GetHomeGridColumnCount(referenceContentWidth) == 4 &&
+      TvLayout.GetHomeGridColumnCount(referenceContentWidth) == 5 &&
       TvLayout.GetHomeGridCardWidth(referenceContentWidth) > 180,
-    "1294px reference proportions for the four-column home grid");
+    "1294px reference proportions for the five-column home grid");
 var xboxLayout = TvLayout.GetViewportLayout(960, 540);
 Check(xboxLayout.StackHeader && !xboxLayout.ShowDetailsPoster,
     "Xbox effective viewport gives header actions and details adequate space");
@@ -201,7 +255,7 @@ await AccountLibrarySync.SyncAsync(client, "account-a", "test");
 Check(!PrototypeSettings.IsInLibrary(favorite.Id) && client.Remote.Single().Removed,
     "A remote deletion supersedes a cached favorite");
 
-Console.WriteLine($"All {checks} watch-history, TV-layout, and account-sync checks passed.");
+Console.WriteLine($"All {checks} stream, watch-history, TV-layout, and account-sync checks passed.");
 
 void Check(bool condition, string label)
 {
