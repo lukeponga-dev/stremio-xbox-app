@@ -2,6 +2,18 @@
 
 OpenStream TV is a C# application built with XAML on the modern SDK-style UWP project system. The current solution contains one application project; the test harnesses are standalone .NET console projects under `tests/`.
 
+## Repository layout
+
+| Location | Contents |
+|---|---|
+| `src/StremioXboxPrototype/` | UWP application, package manifest, and packaged artwork in `Assets/` |
+| `tests/` | Standalone .NET test harnesses |
+| `tools/` | Build, verification, and asset tooling |
+| `docs/` | Development and release documentation, design QA, and reference captures in `screenshots/` |
+| `store-assets/` | Store listing artwork, editable artwork sources in `source-art/`, and previous listing drafts in `legacy/` |
+
+Store listing files and QA captures live outside the app project. App runtime artwork is managed under the project's `Assets/` folder.
+
 ## Runtime composition
 
 The app is organized by responsibility rather than by separate solution projects:

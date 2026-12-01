@@ -4,6 +4,8 @@
 **/bin/
 **/obj/
 AppPackages/
+/src/StremioXboxPrototype/BundleArtifacts/
+*.bak-series-selector-*
 *.appx
 *.appxbundle
 *.msix

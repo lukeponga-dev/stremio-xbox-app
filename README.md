@@ -126,7 +126,7 @@ console address. If deployment reports `DEP6957` with `0x8007274D`, reopen the
 Remote Connections dialog, select the Xbox again, and confirm Dev Home still has
 remote access enabled before requesting a fresh pairing PIN.
 
-For a Device Portal package, use Visual Studio's **Publish → Create App Packages** flow and create a sideload package signed by a certificate trusted on the console. The package identity is tied to the existing Partner Center product; do not change it without creating a new Store product. Store listing copy and artwork are maintained under `store-assets`.
+For a Device Portal package, use Visual Studio's **Publish → Create App Packages** flow and create a sideload package signed by a certificate trusted on the console. The package identity is tied to the existing Partner Center product; do not change it without creating a new Store product. Store artwork lives in [store-assets](store-assets/), with artwork sources and legacy listing drafts in separate subfolders. See the [repository layout](docs/ARCHITECTURE.md#repository-layout) for app assets and QA captures.
 
 A Debug MSIX can be produced without NativeAOT. Release packaging enables NativeAOT and therefore requires the C++ linker workload.
 

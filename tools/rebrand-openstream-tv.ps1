@@ -4,12 +4,11 @@ Add-Type -AssemblyName System.Drawing
 $project = Join-Path $ProjectRoot "src\StremioXboxPrototype"
 $assets = Join-Path $project "Assets"
 $store = Join-Path $ProjectRoot "store-assets"
-$legacy = Join-Path $ProjectRoot "StoreAssets"
+$legacy = Join-Path $store "legacy"
 $backup = Join-Path $env:TEMP ("OpenStreamTV-Rebrand-Backup-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Path $backup -Force | Out-Null
 Copy-Item $assets (Join-Path $backup "Assets") -Recurse
 Copy-Item $store (Join-Path $backup "store-assets") -Recurse
-Copy-Item $legacy (Join-Path $backup "StoreAssets") -Recurse
 Write-Output "Backup: $backup"
 
 function New-RoundedPath([single]$x,[single]$y,[single]$w,[single]$h,[single]$r) {
