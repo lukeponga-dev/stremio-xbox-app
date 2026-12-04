@@ -3,6 +3,18 @@ using StremioXboxPrototype.Services;
 using Windows.Storage;
 
 var checks = 0;
+var clock = DateTimeOffset.UnixEpoch;
+var cache = new BoundedCache<string, int>(2, TimeSpan.FromMinutes(30), () => clock);
+cache.Set("a", 1);
+cache.Set("b", 2);
+Check(cache.TryGetValue("a", out var cachedA) && cachedA == 1, "Cache hit updates recency");
+cache.Set("c", 3);
+Check(!cache.TryGetValue("b", out _) && cache.TryGetValue("a", out _), "Cache evicts least recently used entry");
+cache.Set("a", 4);
+Check(cache.TryGetValue("a", out cachedA) && cachedA == 4, "Cache replaces existing value");
+clock = clock.AddMinutes(30);
+Check(!cache.TryGetValue("a", out _) && !cache.TryGetValue("c", out _), "Cache expires at deadline");
+
 const string parent = "tt1234567";
 var provider = new AddonEndpoint("test", new Uri("https://example.test/manifest.json"));
 VideoItem Episode(string id, int? s, int? e) => new() { Id = id, Season = s, Episode = e };
