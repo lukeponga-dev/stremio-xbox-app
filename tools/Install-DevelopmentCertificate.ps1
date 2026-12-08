@@ -9,9 +9,10 @@ $projectFile = Join-Path $projectDirectory 'StremioXboxPrototype.csproj'
 $userFile = "$projectFile.user"
 $pfxPath = Join-Path $projectDirectory 'StremioXboxPrototype_TemporaryKey.pfx'
 $signingDirectory = Join-Path $projectDirectory 'SigningTemp'
-$cerPath = Join-Path $signingDirectory 'watchstream-development.cer'
+$cerPath = Join-Path $signingDirectory 'xstremio-development.cer'
 $publisher = 'CN=72F532F7-EE7F-4B17-8DC0-38902DFF476C'
-$friendlyName = 'watchstream local development'
+$friendlyName = 'xstremio local development'
+$previousFriendlyName = 'watchstream local development'
 
 New-Item -ItemType Directory -Path $signingDirectory -Force | Out-Null
 
@@ -31,7 +32,7 @@ if (Test-Path -LiteralPath $pfxPath) {
 # Remove certificates left by an interrupted earlier run of this script.
 foreach ($storePath in @('Cert:\CurrentUser\My', 'Cert:\CurrentUser\TrustedPeople')) {
     Get-ChildItem -Path $storePath -ErrorAction SilentlyContinue |
-        Where-Object { $_.FriendlyName -eq $friendlyName -and $_.Subject -eq $publisher } |
+        Where-Object { $_.FriendlyName -in @($friendlyName, $previousFriendlyName) -and $_.Subject -eq $publisher } |
         Remove-Item -Force
 }
 

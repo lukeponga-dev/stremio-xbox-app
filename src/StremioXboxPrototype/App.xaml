@@ -9,7 +9,7 @@
             </ResourceDictionary.MergedDictionaries>
         <!-- TextBlock does not reliably inherit Page.Foreground in UWP.
              Set an explicit light default so unstyled text remains readable
-             on Watch Stream's dark surfaces (including diagnostics and cards). -->
+             on xstremio's dark surfaces (including diagnostics and cards). -->
         <Style TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
             <Setter Property="Foreground" Value="#F4F7FB" />

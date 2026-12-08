@@ -33,11 +33,11 @@ in `PrototypeSettings.cs`. Existing users who previously saved another server ma
 
 ### For the next Store release:
 
-1. Change the version in `Package.appxmanifest` from `0.1.3.0` to `0.1.4.0`.
+1. Reserve `xstremio` for the existing product and refresh the Store association. Increase the version in `Package.appxmanifest` above the published version.
 2. Select **Release** and **x64**.
 3. Use **Publish → Create App Packages**.
 4. Build the Microsoft Store package.
 5. Upload the new package to the existing Partner Center submission.
 6. Update the release notes and resubmit it for certification.
 
-Keep the Store identity `pongadev.watchstream` and publisher information `Kiwi Cloud` unchanged unless Partner Center gives you replacement identity values. Avoid editing generated or compiled folders such as `bin`, `obj`, and `AppPackages`.
+Keep the Store identity `pongadev.Watch-Stream` and publisher information `Kiwi Cloud` unchanged unless Partner Center gives you replacement identity values. Avoid editing generated or compiled folders such as `bin`, `obj`, and `AppPackages`.

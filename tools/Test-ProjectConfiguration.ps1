@@ -1,3 +1,6 @@
+[CmdletBinding()]
+param([switch]$AllowUnreservedDisplayName)
+
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -45,9 +48,15 @@ if ([string]$manifest.Package.Properties.PublisherDisplayName -cne $storePublish
 }
 
 $manifestDisplayName = [string]$manifest.Package.Properties.DisplayName
-if ([string]::IsNullOrWhiteSpace($manifestDisplayName) -or
-    $reservedNames -cnotcontains $manifestDisplayName) {
-    throw "Manifest DisplayName '$manifestDisplayName' is not one of the names reserved in Package.StoreAssociation.xml."
+if ([string]::IsNullOrWhiteSpace($manifestDisplayName)) {
+    throw 'Manifest DisplayName is required.'
+}
+if ($reservedNames -cnotcontains $manifestDisplayName) {
+    $reservationMessage = "Reserve '$manifestDisplayName' for the existing product in Partner Center and refresh Package.StoreAssociation.xml before building for the Store."
+    if (-not $AllowUnreservedDisplayName) {
+        throw $reservationMessage
+    }
+    Write-Warning $reservationMessage
 }
 
 $releaseVersion = [version]$identity.Version
@@ -71,8 +80,8 @@ if ($app.EntryPoint -ne $appClass) {
 $visualElements = $app.SelectSingleNode("./*[local-name()='VisualElements']")
 if (-not $visualElements) { throw 'Manifest is missing uap:VisualElements.' }
 $visualDisplayName = [string]$visualElements.GetAttribute('DisplayName')
-if ($visualDisplayName -cne $manifestDisplayName -or $reservedNames -cnotcontains $visualDisplayName) {
-    throw "VisualElements DisplayName '$visualDisplayName' must match the manifest DisplayName and a name reserved in Package.StoreAssociation.xml."
+if ($visualDisplayName -cne $manifestDisplayName) {
+    throw "VisualElements DisplayName '$visualDisplayName' must match the manifest DisplayName '$manifestDisplayName'."
 }
 
 $splash = $visualElements.SelectSingleNode("./*[local-name()='SplashScreen']")

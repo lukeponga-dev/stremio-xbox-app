@@ -3,6 +3,8 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
+& "$PSScriptRoot/Test-ProjectConfiguration.ps1"
+
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $solutionPath = Join-Path $repositoryRoot 'StremioXboxPrototype.sln'
 $manifestPath = Join-Path $repositoryRoot 'src\StremioXboxPrototype\Package.appxmanifest'
@@ -46,7 +48,7 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $outputDirectory = Join-Path $packageRoot "StoreUpload_${packageVersion}_$stamp"
 New-Item -ItemType Directory -Path $outputDirectory | Out-Null
 
-Write-Host "Building Streamio For Xbox $packageVersion for Microsoft Store (Release, x64)..."
+Write-Host "Building $($manifest.Package.Properties.DisplayName) $packageVersion for Microsoft Store (Release, x64)..."
 # Restore Release-specific Native AOT targets even after a Debug build. Publish
 # produces the executable before packaging and supplies the native payload.
 & $msbuildPath $solutionPath `

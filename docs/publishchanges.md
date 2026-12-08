@@ -1,4 +1,6 @@
-### To publish code changes, create a higher-versioned MSIX package and submit it as an update to the existing watchstream product.
+### To publish code changes, create a higher-versioned MSIX package and submit it as an update to the existing Microsoft Store product.
+
+Reserve `xstremio` on the existing product in Partner Center, then refresh the Visual Studio Store association before building the upload. Run `./tools/Test-ProjectConfiguration.ps1` to check the refreshed association.
 
 1. Make and test your changes in Visual Studio:
    - Open [StremioXboxPrototype.sln](C:/Users/lukeg/source/repos/lukeponga-dev/stremio-xbox-prototype/StremioXboxPrototype.sln).
@@ -6,11 +8,9 @@
    - Build and run the app.
    - Test controller focus, navigation, playback, and server connection.
 2. Increase the package version in [Package.appxmanifest (line 8)](C:/Users/lukeg/source/repos/lukeponga-dev/stremio-xbox-prototype/src/StremioXboxPrototype/Package.appxmanifest:8).
-   For the next update, use:
-   Version="1.0.0.0"
    Microsoft reserves the fourth version number for Store use, so keep the final number at 0. Each uploaded update must have a higher applicable version. Microsoft package-version requirements
 3. Keep these Store identity values unchanged:
-   Name="pongadev.watchstream"
+   Name="pongadev.Watch-Stream"
    Publisher="CN=..."
    Also keep PublisherDisplayName as:
    <PublisherDisplayName>Kiwi Cloud</PublisherDisplayName>
@@ -18,11 +18,11 @@
    - Select Release and x64.
    - Right-click the project.
    - Choose Publish → Create App Packages.
-   - Select the package for the app already associated with watchstream.
+   - Select the package for the app already associated with the existing product.
    - Build an x64 package.
    - Let Visual Studio run package validation.
    Visual Studio will create an .msix or .msixupload file under the project’s AppPackages directory. Microsoft packaging instructions
-5. Open watchstream → Application overview in Partner Center.
+5. Open the existing product → Application overview in Partner Center.
    - If the current submission is still in certification, either wait for it to finish or cancel certification before replacing it.
    - After the current release is published, select Start update.
    - Open Packages.
