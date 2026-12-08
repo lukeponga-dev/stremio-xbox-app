@@ -81,9 +81,16 @@ sealed partial class App : Application
 
             if (IsXbox)
             {
-                var view = ApplicationView.GetForCurrentView();
-                view.SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
-                view.TryEnterFullScreenMode();
+                try
+                {
+                    var view = ApplicationView.GetForCurrentView();
+                    view.SetDesiredBoundsMode(ApplicationViewBoundsMode.UseCoreWindow);
+                    view.TryEnterFullScreenMode();
+                }
+                catch (Exception ex)
+                {
+                    WriteStartupCrash("App.OnLaunched.XboxView", ex);
+                }
             }
         }
         catch (Exception ex)
