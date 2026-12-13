@@ -144,8 +144,9 @@ public sealed partial class PlayerPage : Page
         }
         catch (Exception exception)
         {
-            if (_active && ReferenceEquals(_opening, opening)) ShowFailure(exception.Message);
-            DiagnosticsService.Current.Error("player", exception.Message);
+            var message = IsSignedPlayback ? "Could not open beta playback. Reconnect or retry the stream." : exception.Message;
+            if (_active && ReferenceEquals(_opening, opening)) ShowFailure(message);
+            DiagnosticsService.Current.Error("player", message);
         }
         finally
         {
@@ -224,9 +225,11 @@ public sealed partial class PlayerPage : Page
         catch (OperationCanceledException) { }
     }
 
+    private bool IsSignedPlayback => _request?.Uri.Query.StartsWith("?ticket=", StringComparison.Ordinal) == true;
+
     private async void MediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
     {
-        var detail = string.IsNullOrWhiteSpace(args.ErrorMessage)
+        var detail = IsSignedPlayback || string.IsNullOrWhiteSpace(args.ErrorMessage)
             ? args.Error.ToString()
             : $"{args.Error} ({args.ErrorMessage})";
         var source = _request?.Uri.Host ?? "unknown source";

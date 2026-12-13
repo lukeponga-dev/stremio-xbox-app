@@ -33,7 +33,7 @@ in `PrototypeSettings.cs`. Existing users who previously saved another server ma
 
 ### For the next Store release:
 
-1. Reserve `xstremio` for the existing product and refresh the Store association. Increase the version in `Package.appxmanifest` above the published version.
+1. Reserve `OpenStream TV` for the existing product and refresh the Store association. Increase the version in `Package.appxmanifest` above the published version.
 2. Select **Release** and **x64**.
 3. Use **Publish → Create App Packages**.
 4. Build the Microsoft Store package.

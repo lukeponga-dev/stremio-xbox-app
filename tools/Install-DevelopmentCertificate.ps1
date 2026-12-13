@@ -9,9 +9,9 @@ $projectFile = Join-Path $projectDirectory 'StremioXboxPrototype.csproj'
 $userFile = "$projectFile.user"
 $pfxPath = Join-Path $projectDirectory 'StremioXboxPrototype_TemporaryKey.pfx'
 $signingDirectory = Join-Path $projectDirectory 'SigningTemp'
-$cerPath = Join-Path $signingDirectory 'xstremio-development.cer'
+$cerPath = Join-Path $signingDirectory 'OpenStreamTV-development.cer'
 $publisher = 'CN=72F532F7-EE7F-4B17-8DC0-38902DFF476C'
-$friendlyName = 'xstremio local development'
+$friendlyName = 'OpenStream TV local development'
 $previousFriendlyName = 'watchstream local development'
 
 New-Item -ItemType Directory -Path $signingDirectory -Force | Out-Null

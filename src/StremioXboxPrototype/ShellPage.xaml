@@ -8,67 +8,72 @@
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Foreground" Value="White" />
             <Setter Property="Padding" Value="12,6" />
-            <Setter Property="Height" Value="48" />
+            <Setter Property="Height" Value="54" />
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#65DBFF" />
+            <Setter Property="FocusVisualPrimaryThickness" Value="3" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
         </Style>
     </Page.Resources>
     <Grid Background="#0B111A">
         <Frame x:Name="ContentFrame" Margin="76,0,0,0" Navigated="ContentNavigated"
-               NoFocusCandidateFound="ContentFocusBoundary" />
-        <Border x:Name="Rail" Width="76" HorizontalAlignment="Left" Background="#121E2A"
-                Padding="10,24" GotFocus="RailGotFocus" LostFocus="RailLostFocus" PreviewKeyDown="RailKeyDown">
+               GotFocus="ContentGotFocus" NoFocusCandidateFound="ContentFocusBoundary" />
+        <Border x:Name="MenuShade" Margin="76,0,0,0" Background="#80030910"
+                Visibility="Collapsed" Tapped="DismissMenu" />
+        <Border x:Name="Rail" Width="76" HorizontalAlignment="Left" Background="#0D1825"
+                Padding="10,20" GotFocus="RailGotFocus" PreviewKeyDown="RailKeyDown">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="18" Margin="12,0,0,20">
-                    <FontIcon Width="30" Glyph="&#xE768;" Foreground="#65DBFF" />
-                    <TextBlock Text="xstremio" Foreground="White" FontSize="20" FontWeight="Bold" />
+                    <Image Width="36" Height="36" Margin="-3,0" Source="ms-appx:///Assets/Brand/Square44x44Logo.png" />
+                    <TextBlock x:Name="MenuTitle" Visibility="Collapsed" Text="OpenStream TV" Foreground="White" FontSize="18" FontWeight="Bold" />
                 </StackPanel>
-                <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
-                    <StackPanel x:Name="Destinations" Spacing="6">
-                    <Button Tag="Search" AutomationProperties.Name="Search" ToolTipService.ToolTip="Search" Click="OpenSection" Style="{StaticResource RailButton}">
+                <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Hidden" IsTabStop="False">
+                    <StackPanel x:Name="Destinations" Spacing="8">
+                    <Button Tag="Home" AutomationProperties.Name="Home" Click="OpenSection" Style="{StaticResource RailButton}">
                         <StackPanel Orientation="Horizontal" Spacing="18">
-                            <FontIcon Glyph="&#xE721;" Width="30" FontSize="21" />
-                            <TextBlock Text="Search" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE80F;" Width="30" FontSize="24" />
+                            <TextBlock Visibility="Collapsed" Text="Home" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Tag="Home" AutomationProperties.Name="Home" ToolTipService.ToolTip="Home" Click="OpenSection" Style="{StaticResource RailButton}">
+                    <Button Tag="Search" AutomationProperties.Name="Search" Click="OpenSection" Style="{StaticResource RailButton}">
                         <StackPanel Orientation="Horizontal" Spacing="18">
-                            <FontIcon Glyph="&#xE80F;" Width="30" FontSize="21" />
-                            <TextBlock Text="Home" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE721;" Width="30" FontSize="24" />
+                            <TextBlock Visibility="Collapsed" Text="Search" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Tag="Discover" AutomationProperties.Name="Discover" ToolTipService.ToolTip="Discover" Click="OpenSection" Style="{StaticResource RailButton}">
+                    <Button Tag="Discover" AutomationProperties.Name="Discover" Click="OpenSection" Style="{StaticResource RailButton}">
                         <StackPanel Orientation="Horizontal" Spacing="18">
-                            <FontIcon Glyph="&#xE774;" Width="30" FontSize="21" />
-                            <TextBlock Text="Discover" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE774;" Width="30" FontSize="24" />
+                            <TextBlock Visibility="Collapsed" Text="Discover" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Tag="Library" AutomationProperties.Name="Library" ToolTipService.ToolTip="Library" Click="OpenSection" Style="{StaticResource RailButton}">
+                    <Button Tag="Library" AutomationProperties.Name="Library" Click="OpenSection" Style="{StaticResource RailButton}">
                         <StackPanel Orientation="Horizontal" Spacing="18">
-                            <FontIcon Glyph="&#xE8F1;" Width="30" FontSize="21" />
-                            <TextBlock Text="Library" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE8F1;" Width="30" FontSize="24" />
+                            <TextBlock Visibility="Collapsed" Text="Library" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Tag="Add-ons" AutomationProperties.Name="Add-ons" ToolTipService.ToolTip="Add-ons" Click="OpenSection" Style="{StaticResource RailButton}">
+                    <Button Tag="Add-ons" AutomationProperties.Name="Add-ons" Click="OpenSection" Style="{StaticResource RailButton}">
                         <StackPanel Orientation="Horizontal" Spacing="18">
-                            <FontIcon Glyph="&#xE74C;" Width="30" FontSize="21" />
-                            <TextBlock Text="Add-ons" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE74C;" Width="30" FontSize="24" />
+                            <TextBlock Visibility="Collapsed" Text="Add-ons" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Tag="Profile" AutomationProperties.Name="Profile" ToolTipService.ToolTip="Profile" Click="OpenSection" Style="{StaticResource RailButton}">
+                    <Button Tag="Profile" AutomationProperties.Name="Profile" Click="OpenSection" Style="{StaticResource RailButton}">
                         <StackPanel Orientation="Horizontal" Spacing="18">
-                            <FontIcon Glyph="&#xE77B;" Width="30" FontSize="21" />
-                            <TextBlock Text="Profile" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE77B;" Width="30" FontSize="24" />
+                            <TextBlock Visibility="Collapsed" Text="Profile" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Tag="Settings" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings" Click="OpenSection" Style="{StaticResource RailButton}">
+                    <Button Tag="Settings" AutomationProperties.Name="Settings" Click="OpenSection" Style="{StaticResource RailButton}">
                         <StackPanel Orientation="Horizontal" Spacing="18">
-                            <FontIcon Glyph="&#xE713;" Width="30" FontSize="21" />
-                            <TextBlock Text="Settings" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE713;" Width="30" FontSize="24" />
+                            <TextBlock Visibility="Collapsed" Text="Settings" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     </StackPanel>

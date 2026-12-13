@@ -23,10 +23,15 @@ public sealed class StremioStreamingServiceClient
     // server, hash, and selected file, while keeping the cache process-local.
     private static readonly ConcurrentDictionary<string, (Uri PlaybackUri, DateTimeOffset Expires)> PreparedTorrentCache = new();
 
-    public async Task<string> TestAsync(Uri serviceUrl, CancellationToken cancellationToken = default)
+    public async Task<string> TestAsync(Uri serviceUrl, CancellationToken cancellationToken = default, string? betaCode = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
+        if (betaCode is not null || SignedPlaybackAccess.IsEnabledFor(serviceUrl))
+        {
+            await new SignedPlaybackClient(Http).ConnectAsync(serviceUrl, betaCode ?? SignedPlaybackAccess.Get(serviceUrl), timeout.Token);
+            return "signed beta";
+        }
         using var response = await Http.GetAsync(new Uri(Normalize(serviceUrl), "settings"), timeout.Token);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"Stremio Service returned HTTP {(int)response.StatusCode}.");
@@ -55,6 +60,9 @@ public sealed class StremioStreamingServiceClient
         timeout.CancelAfter(TimeSpan.FromMinutes(2));
         var operationToken = timeout.Token;
         var fileIndex = stream.FileIndex ?? -1;
+        if (SignedPlaybackAccess.IsEnabledFor(serviceUrl))
+            return await new SignedPlaybackClient(Http).PrepareAsync(serviceUrl, SignedPlaybackAccess.Get(serviceUrl),
+                infoHash, fileIndex, operationToken);
         var cacheKey = $"{root.AbsoluteUri}|{infoHash}|{fileIndex}";
         if (PreparedTorrentCache.TryGetValue(cacheKey, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
         {

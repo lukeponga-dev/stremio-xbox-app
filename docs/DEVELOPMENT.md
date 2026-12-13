@@ -66,7 +66,7 @@ Development signing material and generated packages are local build artifacts. D
 | `tools/Install-DevelopmentCertificate.ps1` | Create/install a local development signing certificate |
 | `tools/Prepare-XboxSideload.ps1` | Prepare Xbox sideload workflow |
 | `tools/Test-ProjectConfiguration.ps1` | Check project configuration and Store name reservation. Use `-AllowUnreservedDisplayName` for local, sideload, and CI checks. |
-| `tools/Update-BrandArtwork.ps1` | Render the xstremio wordmark on package and Store artwork |
+| `tools/Update-BrandArtwork.ps1` | Render the OpenStream TV wordmark on package and Store artwork |
 
 Inspect a script before running it, particularly if it changes package identity, signing configuration or generated assets.
 

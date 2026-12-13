@@ -1,13 +1,13 @@
 {
   "profiles": {
-    "xstremio (Local Machine)": {
+    "OpenStream TV (Local Machine)": {
       "commandName": "MsixPackage",
       "hotReloadEnabled": false,
       "remoteDebugEnabled": false,
       "remoteDebugMachine": "192.168.1.103",
       "authenticationMode": "Universal"
     },
-    "xstremio (Xbox)": {
+    "OpenStream TV (Xbox)": {
       "commandName": "MsixPackage",
       "hotReloadEnabled": false,
       "remoteDebugEnabled": true,

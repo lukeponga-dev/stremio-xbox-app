@@ -256,6 +256,13 @@ public sealed partial class MainPage : Page
 
     private void MainPageKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.GamepadX && Shell is { } shell &&
+            FocusManager.GetFocusedElement() is not (TextBox or PasswordBox))
+        {
+            shell.FocusLeftRail();
+            e.Handled = true;
+            return;
+        }
         if (e.Key != VirtualKey.GamepadY) return;
         if (AddonsPanel.Visibility == Visibility.Visible)
         {
@@ -519,7 +526,6 @@ public sealed partial class MainPage : Page
         {
             var firstSection = ContinueWatchingGrid.Items.Count > 0
                 ? ContinueWatchingHeader : RecommendedHeader;
-            FeaturedPlayButton.XYFocusDown = firstSection;
             FeaturedDetailsButton.XYFocusDown = firstSection;
         }
 
@@ -641,9 +647,6 @@ public sealed partial class MainPage : Page
         PageTitle.FontSize = Math.Clamp(width * 0.028, 25, height < 620 ? 32 : 44);
         PageTitle.LineHeight = PageTitle.FontSize * 1.3;
         PageSubtitle.FontSize = width < 1100 ? 14 : width < 1500 ? 16 : 19;
-        FeaturedHero.Height = Math.Clamp(height * 0.32, 250, 320);
-        FeaturedTitleText.FontSize = Math.Clamp(width * 0.032, 28, 48);
-        FeaturedDescriptionText.FontSize = width < 1000 ? 14 : 17;
 
         var contentWidth = Math.Max(1, width - horizontalInset * 2);
         var compactSearch = contentWidth < 620;
@@ -662,9 +665,13 @@ public sealed partial class MainPage : Page
         SearchKeyboardPanel.MaxHeight = Math.Max(90, Math.Min(260, height * 0.34));
 
         // The hero remains prominent without consuming the entire short window.
-        FeaturedHero.Height = Math.Clamp(height * 0.32, 250, 320);
-        FeaturedTitleText.FontSize = Math.Clamp(width * 0.032, 25, 44);
-        FeaturedDescriptionText.Visibility = height < 620 ? Visibility.Collapsed : Visibility.Visible;
+        var compactHero = height < 650 || contentWidth < 760;
+        FeaturedHero.Height = compactHero ? 244 : Math.Clamp(height * 0.43, 310, 390);
+        FeaturedTitleText.FontSize = compactHero ? 30 : Math.Clamp(contentWidth * 0.036, 36, 46);
+        FeaturedMetadataText.FontSize = compactHero ? 16 : 19;
+        FeaturedDescriptionText.FontSize = contentWidth < 1200 ? 18 : 20;
+        FeaturedDescriptionText.Visibility = compactHero ? Visibility.Collapsed : Visibility.Visible;
+        FooterBrand.Visibility = contentWidth < 720 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static PosterCard? FindPosterCard(DependencyObject root)
@@ -917,7 +924,9 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        await ConnectServerAsync(uri, save: true);
+        var betaCode = SignedPlaybackCodeBox.Password.Trim();
+        SignedPlaybackCodeBox.Password = "";
+        await ConnectServerAsync(uri, save: true, betaCode: betaCode.Length == 0 ? null : betaCode);
     }
 
     private async Task CheckSavedServerAsync()
@@ -936,7 +945,7 @@ public sealed partial class MainPage : Page
         await ConnectServerAsync(uri, save: false);
     }
 
-    private async Task ConnectServerAsync(Uri uri, bool save)
+    private async Task ConnectServerAsync(Uri uri, bool save, string? betaCode = null)
     {
         // A new attempt supersedes the previous one. This prevents a slow server
         // response from overwriting the status of a more recent connection.
@@ -950,11 +959,16 @@ public sealed partial class MainPage : Page
             StreamingServiceStatus.Text = $"Connecting to {uri.Host}:{uri.Port}...";
         try
         {
-            var version = await _streamingServiceClient.TestAsync(uri, request.Token);
+            var version = await _streamingServiceClient.TestAsync(uri, request.Token, betaCode);
             request.Token.ThrowIfCancellationRequested();
             // Persist a user-entered address only after it proves that it exposes
             // the Stremio Service settings endpoint.
-            if (save) PrototypeSettings.SetStreamingServiceUrl(uri);
+            if (save)
+            {
+                if (betaCode is not null) SignedPlaybackAccess.Save(uri, betaCode);
+                else if (!SignedPlaybackAccess.IsEnabledFor(uri)) SignedPlaybackAccess.Clear();
+                PrototypeSettings.SetStreamingServiceUrl(uri);
+            }
             StreamingServiceUrlBox.Text = PrototypeSettings.GetStreamingServiceUrlText();
             StreamingServerUrlText.Text = PrototypeSettings.GetStreamingServiceUrlText();
             ServerConnectionState.Text = "Online";
@@ -988,6 +1002,8 @@ public sealed partial class MainPage : Page
     {
         _serverRequest?.Cancel();
         PrototypeSettings.ClearStreamingServiceUrl();
+        SignedPlaybackAccess.Clear();
+        SignedPlaybackCodeBox.Password = "";
         StreamingServiceUrlBox.Text = "";
         StreamingServerUrlText.Text = "Not configured";
         ServerConnectionState.Text = "Offline";
@@ -1140,6 +1156,7 @@ public sealed partial class MainPage : Page
         if (LibraryPanel.Visibility != Visibility.Visible) return;
         var items = PrototypeSettings.GetLibrary();
         LibraryGrid.ItemsSource = items;
+        LibraryGrid.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyLibraryText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1263,6 +1280,7 @@ public sealed partial class MainPage : Page
     {
         var items = PrototypeSettings.GetLibrary();
         LibraryGrid.ItemsSource = items;
+        LibraryGrid.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyLibraryText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Shell?.SelectSection("Library");
         ShowPanel(LibraryPanel, "My library", "Titles saved locally on this device");
@@ -1299,7 +1317,7 @@ public sealed partial class MainPage : Page
         var cards = new List<AddonCardView>
         {
             new("Cinemeta", "Built-in", "Movies & Series",
-                "Movie and series catalogue available in xstremio.", StremioAddonClient.CinemetaManifest.AbsoluteUri, false,
+                "Movie and series catalogue available in OpenStream TV.", StremioAddonClient.CinemetaManifest.AbsoluteUri, false,
                 GetAddonLogoUri(StremioAddonClient.CinemetaManifest))
         };
         foreach (var addon in PrototypeSettings.GetStreamAddons())
@@ -1595,7 +1613,7 @@ public sealed partial class MainPage : Page
     {
         Shell?.SelectSection("Settings");
         ShowPanel(DiagnosticsPanel, "Diagnostics", "Bounded in-memory event log");
-        Shell?.FocusLeftRail();
+        DiagnosticsList.Focus(FocusState.Programmatic);
         UpdateMemory();
         _memoryTimer.Start();
     }
@@ -1629,6 +1647,7 @@ public sealed partial class MainPage : Page
         {
             candidate.Visibility = ReferenceEquals(candidate, panel) ? Visibility.Visible : Visibility.Collapsed;
         }
+        YPrompt.Text = ReferenceEquals(panel, AddonsPanel) ? "Import" : "Search";
         PageTitle.Text = title;
         PageSubtitle.Text = subtitle;
         MainHeader.Visibility = Visibility.Visible;

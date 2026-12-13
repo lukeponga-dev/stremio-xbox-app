@@ -1,6 +1,6 @@
 ### To publish code changes, create a higher-versioned MSIX package and submit it as an update to the existing Microsoft Store product.
 
-Reserve `xstremio` on the existing product in Partner Center, then refresh the Visual Studio Store association before building the upload. Run `./tools/Test-ProjectConfiguration.ps1` to check the refreshed association.
+Reserve `OpenStream TV` on the existing product in Partner Center, then refresh the Visual Studio Store association before building the upload. Run `./tools/Test-ProjectConfiguration.ps1` to check the refreshed association.
 
 1. Make and test your changes in Visual Studio:
    - Open [StremioXboxPrototype.sln](C:/Users/lukeg/source/repos/lukeponga-dev/stremio-xbox-prototype/StremioXboxPrototype.sln).

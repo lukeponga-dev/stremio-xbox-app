@@ -1,6 +1,6 @@
 # Architecture
 
-xstremio is a C# application built with XAML on the modern SDK-style UWP project system. The current solution contains one application project; the test harnesses are standalone .NET console projects under `tests/`.
+OpenStream TV is a C# application built with XAML on the modern SDK-style UWP project system. The current solution contains one application project; the test harnesses are standalone .NET console projects under `tests/`.
 
 ## Repository layout
 

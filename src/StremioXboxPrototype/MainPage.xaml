@@ -119,27 +119,26 @@
                     <Grid Grid.Row="1">
                         <ScrollViewer x:Name="HomeShelves" XYFocusKeyboardNavigation="Enabled" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" Visibility="Collapsed">
                             <StackPanel Spacing="14">
-                                <Border x:Name="FeaturedHero" Height="285" CornerRadius="16" Background="#101B28" BorderBrush="#243447" BorderThickness="1" Margin="0,0,0,0">
+                                <Border x:Name="FeaturedHero" Height="320" CornerRadius="18" Background="#101B28" BorderBrush="#243447" BorderThickness="1" Margin="0,0,0,0">
                                     <Grid>
                                         <Image x:Name="FeaturedArtwork" Stretch="UniformToFill" Opacity="0.96" />
                                         <Rectangle>
                                             <Rectangle.Fill>
                                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                                                     <GradientStop Color="#F5070B10" Offset="0" />
-                                                    <GradientStop Color="#E8070B10" Offset="0.42" />
-                                                    <GradientStop Color="#55070B10" Offset="0.72" />
+                                                    <GradientStop Color="#DC070B10" Offset="0.42" />
+                                                    <GradientStop Color="#38070B10" Offset="0.72" />
                                                     <GradientStop Color="#08070B10" Offset="1" />
                                                 </LinearGradientBrush>
                                             </Rectangle.Fill>
                                         </Rectangle>
-                                        <StackPanel Margin="22,12,0,12" VerticalAlignment="Center" MaxWidth="610" Spacing="5">
-                                            <TextBlock Text="FEATURED FOR YOU" FontSize="14" CharacterSpacing="170" Foreground="#B8D3F2" FontWeight="SemiBold" />
+                                        <StackPanel Margin="32,12,24,12" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="560" Spacing="6">
+                                            <TextBlock Text="FEATURED" FontSize="16" CharacterSpacing="180" Foreground="#65DBFF" FontWeight="SemiBold" />
                                             <TextBlock x:Name="FeaturedTitleText" Text="Discover something great to watch today" FontFamily="{StaticResource HeadingFont}" FontSize="38" FontWeight="Bold" Foreground="#F5F8FC" TextWrapping="Wrap" MaxLines="2" />
-                                            <TextBlock x:Name="FeaturedMetadataText" Text="Discover movies and series from your configured add-ons." FontSize="17" Foreground="#D0DDED" TextWrapping="Wrap" />
-                                            <TextBlock x:Name="FeaturedDescriptionText" Text="Your next favourite is waiting." FontSize="17" Foreground="#D0DDED" TextWrapping="Wrap" MaxLines="2" />
+                                            <TextBlock x:Name="FeaturedMetadataText" MaxLines="1" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Text="Movies and series" FontSize="17" Foreground="#D0DDED" TextWrapping="Wrap" />
+                                            <TextBlock x:Name="FeaturedDescriptionText" TextTrimming="CharacterEllipsis" Text="Your next favourite is waiting." FontSize="17" Foreground="#D0DDED" TextWrapping="Wrap" MaxLines="2" />
                                             <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,10,0,0">
-                                                <Button x:Name="FeaturedPlayButton" Content="Play" Style="{StaticResource FeaturedPlayButtonStyle}" Width="190" Click="OpenFeaturedItem" />
-                                                <Button x:Name="FeaturedDetailsButton" Content="More info" Style="{StaticResource HeaderButtonStyle}" Width="160" Click="OpenFeaturedItem" />
+                                                <Button x:Name="FeaturedDetailsButton" Content="View details" Style="{StaticResource FeaturedPlayButtonStyle}" Width="184" Click="OpenFeaturedItem" />
                                             </StackPanel>
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,22,18" Spacing="12">
@@ -303,9 +302,11 @@
                     </StackPanel>
                     <GridView x:Name="LibraryGrid" ContainerContentChanging="PosterContainerChanging" Margin="0,58,0,0" IsItemClickEnabled="True" ItemClick="OpenItem"
                               SelectionMode="None" ItemTemplate="{StaticResource PosterTemplate}" />
-                    <TextBlock x:Name="EmptyLibraryText" Text="Your library is empty. Open a title and choose Add to library." TextWrapping="Wrap"
-                               FontSize="22" Foreground="{StaticResource MutedTextBrush}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <StackPanel x:Name="EmptyLibraryText" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="18">
+                        <TextBlock Text="Your library is empty. Open a title and choose Add to library."
+                                   TextWrapping="Wrap" FontSize="22" Foreground="{StaticResource MutedTextBrush}" />
+                        <Button Content="Browse titles" Click="ShowDiscover" Style="{StaticResource TvButtonStyle}" HorizontalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
 
                 <ScrollViewer x:Name="PlaybackLabPanel" Visibility="Collapsed">
@@ -508,6 +509,8 @@
                                            FontSize="18" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" />
                                 <TextBox x:Name="StreamingServiceUrlBox" Header="Streaming service URL"
                                          PlaceholderText="https://your-service.example/" />
+                                <PasswordBox x:Name="SignedPlaybackCodeBox" Header="Beta access code (optional)"
+                                             PlaceholderText="Leave blank for an ordinary Stremio server" />
                                 <StackPanel Orientation="Horizontal" Spacing="14">
                                     <Button x:Name="ConnectServerButton" Content="Connect and save" Style="{StaticResource PrimaryButtonStyle}"
                                             Width="230" Click="SaveStreamingService" />
@@ -522,7 +525,7 @@
                 <ScrollViewer x:Name="AccountPanel" Visibility="Collapsed">
                     <StackPanel HorizontalAlignment="Stretch" Spacing="18">
                         <StackPanel x:Name="SignedOutAccountContent" Spacing="18">
-                            <TextBlock Text="xstremio is an independent application. It is not affiliated with or endorsed by Stremio. Stremio account and add-on compatibility is provided through third-party services." FontSize="15" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="OpenStream TV is an independent application. It is not affiliated with or endorsed by Stremio. Stremio account and add-on compatibility is provided through third-party services." FontSize="15" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
                             <TextBlock Text="Connect directly to Stremio at api.strem.io. Your password is sent only to Stremio for login; the returned session key is stored in Windows Credential Locker and verified when the app starts."
                                        FontSize="20" TextWrapping="Wrap" />
                             <Button Content="Continue with Facebook" Style="{StaticResource PrimaryButtonStyle}"
@@ -601,27 +604,29 @@
                     </ListView>
                 </Grid>
             </Grid>
-            <Border Grid.Row="2" Background="#E60A1119" BorderBrush="#263648" BorderThickness="0,1,0,0" Padding="4,10" Margin="-50,0,-45,-16">
+            <Border Grid.Row="2" Background="#E60A1119" BorderBrush="#263648" BorderThickness="0,1,0,0" Padding="0,10,0,4" Margin="0,6,0,0">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" Spacing="30" VerticalAlignment="Center" Margin="14,0">
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                             <Border Width="30" Height="30" CornerRadius="15" BorderBrush="#35E66D" BorderThickness="2"><TextBlock Text="A" Foreground="#35E66D" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-                            <TextBlock Text="Select" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Text="Select" FontSize="18" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                             <Border Width="30" Height="30" CornerRadius="15" BorderBrush="#FF4545" BorderThickness="2"><TextBlock Text="B" Foreground="#FF4545" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-                            <TextBlock Text="Back" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Text="Back" FontSize="18" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                             <Border Width="30" Height="30" CornerRadius="15" BorderBrush="#FFD12A" BorderThickness="2"><TextBlock Text="Y" Foreground="#FFD12A" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-                            <TextBlock Text="More Options" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock x:Name="YPrompt" Text="Search" FontSize="18" VerticalAlignment="Center" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                             <Border Width="30" Height="30" CornerRadius="15" BorderBrush="#258CFF" BorderThickness="2"><TextBlock Text="X" Foreground="#258CFF" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
-                            <TextBlock Text="View Details" FontSize="16" VerticalAlignment="Center" />
+                            <TextBlock Text="Menu" FontSize="18" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="All Your Streams. One Place." Foreground="#A8B8CB" FontSize="16" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    </Viewbox>
+                    <TextBlock Grid.Column="1" x:Name="FooterBrand" Text="OpenStream TV" Foreground="#B8D3E5" FontWeight="SemiBold" FontSize="18" VerticalAlignment="Center" />
                 </Grid>
             </Border>        </Grid>
     </Grid>

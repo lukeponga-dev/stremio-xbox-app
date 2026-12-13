@@ -8,7 +8,42 @@ $root = Split-Path -Parent $PSScriptRoot
 $assets = Join-Path $root 'src/StremioXboxPrototype/Assets'
 $store = Join-Path $root 'store-assets'
 $iconPath = Join-Path $assets 'Brand/LargeTile.scale-100.png'
-$wordmark = 'xstremio'
+$wordmark = 'OpenStream TV'
+
+# Render the mark directly at each package size. Its paths use SVG/WPF shared geometry syntax.
+function Write-PackageIcons {
+    Add-Type -AssemblyName PresentationCore,WindowsBase
+    [xml]$mark = Get-Content (Join-Path $assets 'MediaBrowserMark.svg') -Raw
+    $svg = $mark.svg
+    $background = [Windows.Media.BrushConverter]::new().ConvertFromString($svg.rect.fill)
+    $arrow = [Windows.Media.BrushConverter]::new().ConvertFromString($svg.path[1].fill)
+    $gradient = $svg.defs.linearGradient
+    $ring = [Windows.Media.LinearGradientBrush]::new(
+        [Windows.Media.ColorConverter]::ConvertFromString($gradient.stop[0].'stop-color'),
+        [Windows.Media.ColorConverter]::ConvertFromString($gradient.stop[1].'stop-color'),
+        [Windows.Point]::new(0.22,0), [Windows.Point]::new(0.78,1))
+    $visual = [Windows.Media.DrawingVisual]::new()
+    $context = $visual.RenderOpen()
+    $context.DrawRoundedRectangle($background, $null, [Windows.Rect]::new(0,0,1000,1000), $svg.rect.rx, $svg.rect.rx)
+    $context.DrawGeometry($ring, $null, [Windows.Media.Geometry]::Parse($svg.path[0].d))
+    $context.DrawGeometry($arrow, $null, [Windows.Media.Geometry]::Parse($svg.path[1].d))
+    $context.Close()
+    $icons = Get-ChildItem -Path $assets,(Join-Path $assets 'Brand') -File -Filter '*.png' |
+        Where-Object Name -Match '^(LargeTile|SmallTile|Square150x150Logo|Square44x44Logo|StoreLogo)\.'
+    foreach ($file in $icons) {
+        $old = [Drawing.Image]::FromFile($file.FullName)
+        try { $size = $old.Width } finally { $old.Dispose() }
+        $visual.Transform = [Windows.Media.ScaleTransform]::new($size / 1000, $size / 1000)
+        $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new($size,$size,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+        $bitmap.Render($visual)
+        $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
+        $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
+        $stream = [IO.File]::Create($file.FullName)
+        try { $encoder.Save($stream) } finally { $stream.Dispose() }
+    }
+}
+
+if (!$PosterOnly) { Write-PackageIcons }
 
 function Write-BrandArtwork {
     param(

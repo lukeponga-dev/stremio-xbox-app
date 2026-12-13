@@ -11,6 +11,8 @@ namespace StremioXboxPrototype;
 
 public sealed partial class ShellPage : Page
 {
+    private Control? _returnTarget;
+    private bool _menuOpen;
     private string _section = "Home";
     private readonly SolidColorBrush _active = new(Color.FromArgb(255, 33, 71, 89));
     private readonly SolidColorBrush _inactive = new(Colors.Transparent);
@@ -57,8 +59,10 @@ public sealed partial class ShellPage : Page
             ContentFrame.GoBack();
         if (ContentFrame.Content is MainPage main)
         {
-            FocusContent();
+            _returnTarget = null;
+            SetMenuOpen(false);
             main.OpenSection(section);
+            if (MenuButtonFocused()) FocusContent();
         }
     }
 
@@ -67,23 +71,75 @@ public sealed partial class ShellPage : Page
         bool player = e.SourcePageType == typeof(PlayerPage);
         Rail.Visibility = player ? Visibility.Collapsed : Visibility.Visible;
         ContentFrame.Margin = new Thickness(player ? 0 : 76, 0, 0, 0);
-        Rail.Width = 76;
+        _returnTarget = null;
+        SetMenuOpen(false);
     }
 
-    private void RailGotFocus(object sender, RoutedEventArgs e) => Rail.Width = 240;
+    private bool MenuButtonFocused() =>
+        Destinations.Children.OfType<Button>().Any(button => button.FocusState != FocusState.Unfocused);
 
-    private void RailLostFocus(object sender, RoutedEventArgs e)
+    private void SetMenuOpen(bool open)
     {
-        if (!Destinations.Children.OfType<Button>().Any(b => b.FocusState != FocusState.Unfocused))
-            Rail.Width = 76;
+        if (_menuOpen == open) return;
+        _menuOpen = open;
+        Rail.Width = open ? 264 : 76;
+        MenuShade.Visibility = MenuTitle.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var button in Destinations.Children.OfType<Button>())
+            if (button.Content is StackPanel row)
+                foreach (var label in row.Children.OfType<TextBlock>())
+                    label.Visibility = MenuTitle.Visibility;
+    }
+
+    // Moving between rail buttons must never resize the rail or disturb XY focus.
+    private void RailGotFocus(object sender, RoutedEventArgs e) => SetMenuOpen(true);
+
+    private void ContentGotFocus(object sender, RoutedEventArgs e)
+    {
+        SetMenuOpen(false);
+        _returnTarget = e.OriginalSource as Control;
+    }
+
+    private void DismissMenu(object sender, TappedRoutedEventArgs e)
+    {
+        e.Handled = true;
+        ReturnToContent();
+    }
+
+    private void ReturnToContent()
+    {
+        SetMenuOpen(false);
+        if (_returnTarget is { IsEnabled: true, Visibility: Visibility.Visible } target &&
+            target.Focus(FocusState.Keyboard)) return;
+        FocusContent();
     }
 
     private void RailKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key is VirtualKey.GamepadDPadRight or VirtualKey.Right)
+        switch (e.Key)
         {
-            FocusContent();
-            e.Handled = true;
+            case VirtualKey.GamepadDPadRight:
+            case VirtualKey.GamepadLeftThumbstickRight:
+            case VirtualKey.Right:
+            case VirtualKey.GamepadB:
+            case VirtualKey.GamepadX:
+            case VirtualKey.Escape:
+                e.Handled = true;
+                ReturnToContent();
+                break;
+            case VirtualKey.GamepadDPadUp:
+            case VirtualKey.GamepadLeftThumbstickUp:
+            case VirtualKey.Up:
+            case VirtualKey.GamepadDPadDown:
+            case VirtualKey.GamepadLeftThumbstickDown:
+            case VirtualKey.Down:
+                e.Handled = true;
+                var buttons = Destinations.Children.OfType<Button>().ToList();
+                var index = buttons.FindIndex(button => button.FocusState != FocusState.Unfocused);
+                var up = e.Key is VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp or VirtualKey.Up;
+                var next = index + (up ? -1 : 1);
+                if (index >= 0 && next >= 0 && next < buttons.Count)
+                    buttons[next].Focus(FocusState.Keyboard);
+                break;
         }
     }
 
@@ -99,6 +155,12 @@ public sealed partial class ShellPage : Page
     private void OnBack(object? sender, BackRequestedEventArgs e)
     {
         if (e.Handled) return;
+        if (_menuOpen)
+        {
+            e.Handled = true;
+            ReturnToContent();
+            return;
+        }
         if (ContentFrame.Content is MainPage main && main.TryGoBack()) e.Handled = true;
         else if (ContentFrame.Content is PlayerPage player && player.CloseOptions()) e.Handled = true;
         else if (ContentFrame.CanGoBack)
@@ -106,7 +168,7 @@ public sealed partial class ShellPage : Page
             ContentFrame.GoBack();
             e.Handled = true;
         }
-        else if (Rail.Width == 76)
+        else if (Rail.Visibility == Visibility.Visible)
         {
             FocusLeftRail();
             e.Handled = true;

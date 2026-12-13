@@ -365,13 +365,15 @@
     <ReservedNames>
       <ReservedName>Kiwi Cloud</ReservedName>
       <ReservedName>Streamio For Xbox</ReservedName>
+      <ReservedName>OpenStream TV</ReservedName>
     </ReservedNames>
   </ProductReservedInfo>
   <AccountPackageIdentityNames>
+    <MainPackageIdentityName>pongadev.OpenStream</MainPackageIdentityName>
+    <MainPackageIdentityName>pongadev.StreamFree</MainPackageIdentityName>
     <MainPackageIdentityName>pongadev.StreamioX</MainPackageIdentityName>
     <MainPackageIdentityName>pongadev.WatchStream</MainPackageIdentityName>
     <MainPackageIdentityName>pongadev.Watch-Stream</MainPackageIdentityName>
-    <MainPackageIdentityName>pongadev.KiwiCloud</MainPackageIdentityName>
   </AccountPackageIdentityNames>
-  <PackageInfoList />
+  <PackageInfoList LandingUrl="https://devcenterapi.dce.mp.microsoft.com/dashboard/Application?appId=9P0N023CJDGX" />
 </StoreAssociation>
