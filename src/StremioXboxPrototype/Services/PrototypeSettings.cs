@@ -6,7 +6,8 @@ namespace StremioXboxPrototype.Services;
 
 public static class PrototypeSettings
 {
-    public const string DefaultStreamingServiceUrl = "https://watchstream-stremio-server.onrender.com/";
+    public const string DefaultStreamingServiceUrl = "https://stremio-server.tail2b8f8b.ts.net/";
+    private const string PreviousTailnetStreamingServiceUrl = "http://100.108.169.88:11346/";
     private const string PreviousHostedStreamingServiceUrl = "https://watchstream-stremio-server.onrender.com/";
     private const string LegacyStreamingServiceUrl = "http://192.168.1.103:32768/";
     private const string StreamAddonsKey = "StreamAddons";
@@ -157,7 +158,8 @@ public static class PrototypeSettings
         // Migrate previous defaults while preserving custom servers and an explicit disconnect.
         var normalized = saved.Trim().TrimEnd('/') + "/";
         if (string.Equals(normalized, LegacyStreamingServiceUrl, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(normalized, PreviousHostedStreamingServiceUrl, StringComparison.OrdinalIgnoreCase))
+            string.Equals(normalized, PreviousHostedStreamingServiceUrl, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, PreviousTailnetStreamingServiceUrl, StringComparison.OrdinalIgnoreCase))
         {
             ApplicationData.Current.LocalSettings.Values[StreamingServiceUrlKey] = DefaultStreamingServiceUrl;
             return DefaultStreamingServiceUrl;
