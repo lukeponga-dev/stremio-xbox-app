@@ -74,7 +74,7 @@
             <Setter Property="FontSize" Value="16" />
         </Style>
         <Style x:Key="AddonSelectedTabButtonStyle" TargetType="Button" BasedOn="{StaticResource AddonTabButtonStyle}">
-            <Setter Property="Background" Value="#2864DF" />
+            <Setter Property="Background" Value="#0066F0" />
             <Setter Property="CornerRadius" Value="22" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
@@ -248,12 +248,12 @@
             <Setter Property="FontWeight" Value="Medium" /><Setter Property="CornerRadius" Value="14" />
         </Style>
         <Style x:Key="TopNavSelectedButtonStyle" TargetType="Button" BasedOn="{StaticResource TopNavButtonStyle}">
-            <Setter Property="Background" Value="#2620AFFF" /><Setter Property="BorderBrush" Value="#00AFFF" />
+            <Setter Property="Background" Value="#2600B4F0" /><Setter Property="BorderBrush" Value="#00B4F0" />
             <Setter Property="BorderThickness" Value="1" /><Setter Property="Foreground" Value="#FFFFFF" />
         </Style>
         <Style x:Key="FeaturedPlayButtonStyle" TargetType="Button" BasedOn="{StaticResource TvButtonStyle}">
             <Setter Property="Background" Value="#F0F5FA" /><Setter Property="Foreground" Value="#07111E" />
-            <Setter Property="BorderBrush" Value="#00AFFF" /><Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="#00B4F0" /><Setter Property="BorderThickness" Value="2" />
             <Setter Property="FontSize" Value="19" /><Setter Property="FontWeight" Value="Bold" />
             <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="MinHeight" Value="54" />
             <Setter Property="CornerRadius" Value="12" />

@@ -1,5 +1,7 @@
 # Kiwi Cloud Signed Playback Gateway
 
+> **Not used by the app.** The beta access code field and the app-side `SignedPlaybackClient` were removed on 2026-12-20, and so was `tests/SignedPlayback.Tests`. The app now connects only to ordinary Stremio streaming servers. This gateway is kept for reference; the app steps below no longer apply.
+
 A zero-dependency Node.js (v20+) signed playback gateway matching the `SignedPlaybackClient` contract in `src/StremioXboxPrototype/Services/SignedPlaybackClient.cs`.
 
 ## Endpoints

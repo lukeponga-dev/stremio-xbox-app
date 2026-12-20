@@ -144,7 +144,7 @@ public sealed partial class PlayerPage : Page
         }
         catch (Exception exception)
         {
-            var message = IsSignedPlayback ? "Could not open beta playback. Reconnect or retry the stream." : exception.Message;
+            var message = exception.Message;
             if (_active && ReferenceEquals(_opening, opening)) ShowFailure(message);
             DiagnosticsService.Current.Error("player", message);
         }
@@ -225,11 +225,9 @@ public sealed partial class PlayerPage : Page
         catch (OperationCanceledException) { }
     }
 
-    private bool IsSignedPlayback => _request?.Uri.Query.StartsWith("?ticket=", StringComparison.Ordinal) == true;
-
     private async void MediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
     {
-        var detail = IsSignedPlayback || string.IsNullOrWhiteSpace(args.ErrorMessage)
+        var detail = string.IsNullOrWhiteSpace(args.ErrorMessage)
             ? args.Error.ToString()
             : $"{args.Error} ({args.ErrorMessage})";
         var source = _request?.Uri.Host ?? "unknown source";
@@ -521,7 +519,7 @@ public sealed partial class PlayerPage : Page
             MinHeight = 52,
             FontSize = 17,
             FontWeight = selected ? Windows.UI.Text.FontWeights.Bold : Windows.UI.Text.FontWeights.SemiBold,
-            Background = selected ? new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 175, 255))
+            Background = selected ? new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0, 180, 240))
                 : new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 35, 47, 64)),
             Foreground = selected ? new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.Black)
                 : new Windows.UI.Xaml.Media.SolidColorBrush(Windows.UI.Colors.White)

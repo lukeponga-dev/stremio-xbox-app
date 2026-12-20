@@ -432,8 +432,25 @@ public sealed class StreamResponse
     public List<StreamItem> Streams { get; set; } = new();
 }
 
-public sealed class StreamItem
+public sealed class StreamItem : System.ComponentModel.INotifyPropertyChanged
 {
+    private bool _isRecommended;
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>UI-only: the best-ranked source currently shown for the selected title.</summary>
+    [JsonIgnore]
+    public bool IsRecommended
+    {
+        get => _isRecommended;
+        set
+        {
+            if (_isRecommended == value) return;
+            _isRecommended = value;
+            PropertyChanged?.Invoke(this, new(nameof(IsRecommended)));
+        }
+    }
+
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 

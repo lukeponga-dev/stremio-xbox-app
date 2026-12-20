@@ -147,7 +147,7 @@ The prototype never executes add-on code. It sends native-direct HTTP(S) URLs st
 
 ### Connect the streaming server
 
-Open **Server** under **Developer / Advanced** in the left navigation. The default address is the hosted Stremio service at `https://watchstream-stremio-server.onrender.com/`. The app checks it on startup using Stremio's `/settings` endpoint; detailed status stays on the Server screen. Home shows a friendly reconnect notice only when disconnected or unreachable. **Connect and save** validates the response and remembers a changed address; **Disconnect server** disables server playback until you reconnect. A failed connection test preserves the previously saved address. Existing installs using the previous local, Render, or `192.168.1.103:32768` defaults migrate automatically; custom addresses and explicit disconnection are preserved.
+Open **Server** under **Developer / Advanced** in the left navigation. The default address is the tailnet Stremio service at `https://stremio.tail2b8f8b.ts.net/` (HTTPS only; plain HTTP is refused), so the console must be able to reach that Tailscale host. The app checks it on startup using Stremio's `/settings` endpoint; detailed status stays on the Server screen. Home shows a friendly reconnect notice only when disconnected or unreachable. **Connect and save** validates the response and remembers a changed address; **Disconnect server** disables server playback until you reconnect. A failed connection test preserves the previously saved address. Existing installs using the previous local, Render, or `192.168.1.103:32768` defaults migrate automatically; custom addresses and explicit disconnection are preserved.
 
 ### Deploy the Render Stremio service
 

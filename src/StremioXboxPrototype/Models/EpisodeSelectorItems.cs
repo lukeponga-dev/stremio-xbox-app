@@ -20,7 +20,7 @@ public sealed class SeasonOption : INotifyPropertyChanged
         if (_isSelected == selected) return;
         _isSelected = selected;
         PillBackground = selected
-            ? new SolidColorBrush(Color.FromArgb(255, 13, 148, 136))
+            ? new SolidColorBrush(Color.FromArgb(255, 0, 102, 240))
             : new SolidColorBrush(Color.FromArgb(217, 27, 39, 52));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PillBackground)));
     }

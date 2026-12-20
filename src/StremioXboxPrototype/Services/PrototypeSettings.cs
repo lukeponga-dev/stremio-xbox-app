@@ -6,7 +6,10 @@ namespace StremioXboxPrototype.Services;
 
 public static class PrototypeSettings
 {
-    public const string DefaultStreamingServiceUrl = "https://stremio-server.tail2b8f8b.ts.net/";
+    // Tailscale Serve only answers on HTTPS for this host; plain HTTP is refused.
+    public const string DefaultStreamingServiceUrl = "https://stremio.tail2b8f8b.ts.net/";
+    private const string PreviousTailnetHttpStreamingServiceUrl = "http://stremio.tail2b8f8b.ts.net/";
+    private const string PreviousTailnetHostStreamingServiceUrl = "https://stremio-server.tail2b8f8b.ts.net/";
     private const string PreviousTailnetStreamingServiceUrl = "http://100.108.169.88:11346/";
     private const string PreviousHostedStreamingServiceUrl = "https://watchstream-stremio-server.onrender.com/";
     private const string LegacyStreamingServiceUrl = "http://192.168.1.103:32768/";
@@ -159,7 +162,9 @@ public static class PrototypeSettings
         var normalized = saved.Trim().TrimEnd('/') + "/";
         if (string.Equals(normalized, LegacyStreamingServiceUrl, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(normalized, PreviousHostedStreamingServiceUrl, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(normalized, PreviousTailnetStreamingServiceUrl, StringComparison.OrdinalIgnoreCase))
+            string.Equals(normalized, PreviousTailnetStreamingServiceUrl, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, PreviousTailnetHostStreamingServiceUrl, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, PreviousTailnetHttpStreamingServiceUrl, StringComparison.OrdinalIgnoreCase))
         {
             ApplicationData.Current.LocalSettings.Values[StreamingServiceUrlKey] = DefaultStreamingServiceUrl;
             return DefaultStreamingServiceUrl;

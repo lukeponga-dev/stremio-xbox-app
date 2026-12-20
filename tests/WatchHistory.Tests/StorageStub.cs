@@ -7,6 +7,7 @@ namespace Windows.Storage
         public static ApplicationData Current { get; } = new();
         public ApplicationDataContainer LocalSettings { get; } = new();
         public StorageFolder LocalFolder { get; } = new();
+        public StorageFolder LocalCacheFolder { get; } = new();
     }
     public sealed class StorageFolder
     {
@@ -37,6 +38,14 @@ namespace StremioXboxPrototype.Services
     public sealed class DiagnosticsService
     {
         public static DiagnosticsService Current { get; } = new();
-        public void Warn(string category, string message) => throw new Exception($"{category}: {message}");
+        // Unexpected warnings fail the run; tests that exercise a recovery path opt in.
+        public static int ExpectedWarnings { get; set; }
+        public static string? LastWarning { get; private set; }
+        public void Warn(string category, string message)
+        {
+            LastWarning = $"{category}: {message}";
+            if (ExpectedWarnings <= 0) throw new Exception(LastWarning);
+            ExpectedWarnings--;
+        }
     }
 }

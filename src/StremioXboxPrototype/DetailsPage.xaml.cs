@@ -4,6 +4,7 @@ using StremioXboxPrototype.Services;
 using Windows.System;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media.Animation;
 using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 
@@ -12,8 +13,27 @@ namespace StremioXboxPrototype;
 /// <summary>Controller-first details, episode selection and add-on stream discovery.</summary>
 public sealed partial class DetailsPage : Page
 {
+    private enum EmptyStateAction { None, OpenAddons, Retry }
+
+    // A successful server check is reused briefly so consecutive plays do not re-probe.
+    private static readonly TimeSpan ServerCheckReuse = TimeSpan.FromMinutes(2);
+    private static DateTimeOffset _serverHealthyUntil;
+
+    // Recently found sources per title/episode and add-on set. Short-lived because
+    // add-on results (seeders, expiring direct links) go stale quickly. UI thread only.
+    private static readonly BoundedCache<string, List<StreamItem>> SourceCache = new(40, TimeSpan.FromMinutes(5));
+
+    private static string SourceCacheKey(string type, string videoId, IEnumerable<AddonEndpoint> addons) =>
+        type + "|" + videoId + "|" + string.Join(",", addons.Select(addon => addon.ManifestUri.AbsoluteUri).OrderBy(uri => uri, StringComparer.Ordinal));
+
     private readonly StremioAddonClient _client = new();
     private readonly StremioAccountClient _accountClient = new();
+    private readonly StremioStreamingServiceClient _serviceClient = new();
+    private Task<bool>? _loadTask;
+    private bool _waitingToPlay;
+    private StreamItem? _pendingServerStream;
+    private Storyboard? _skeletonPulse;
+    private EmptyStateAction _emptyAction;
     private MetaItem? _item;
     private CancellationTokenSource? _request;
     private CancellationTokenSource? _metadataRequest;
@@ -72,7 +92,7 @@ public sealed partial class DetailsPage : Page
     {
         if (e.OriginalSource is not ListViewItem card) return;
         card.CenterPoint = new System.Numerics.Vector3((float)card.ActualWidth / 2, (float)card.ActualHeight / 2, 0);
-        card.ScaleTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(120) };
+        card.ScaleTransition ??= new Vector3Transition { Duration = TimeSpan.FromMilliseconds(80) };
         card.Scale = card.FocusState == FocusState.Unfocused
             ? System.Numerics.Vector3.One : new System.Numerics.Vector3(1.04f, 1.04f, 1);
     }
@@ -103,6 +123,11 @@ public sealed partial class DetailsPage : Page
         _returnSource = null;
         _restoreSourceFocus = false;
         _resultsVideoId = null;
+        _waitingToPlay = false;
+        _pendingServerStream = null;
+        ServerOfflineBanner.Visibility = Visibility.Collapsed;
+        HideStreamsEmpty();
+        SetSkeletonVisible(false);
 
         _metadataRequest?.Cancel();
         _request?.Cancel();
@@ -129,14 +154,20 @@ public sealed partial class DetailsPage : Page
         ApplyItem(_item);
         UpdateLibraryButton();
 
+        // Movies need no metadata to search for sources (the video ID is the title ID),
+        // so start the source search now instead of after the metadata round trip.
+        var isMovie = !string.Equals(_item.Type, "series", StringComparison.OrdinalIgnoreCase);
+        Task<bool>? earlyStreams = isMovie ? LoadStreamsAsync() : null;
+
         try
         {
             try
             {
                 var complete = await _client.GetMetaAsync(_item.Type, _item.Id, metadataRequest.Token);
                 metadataRequest.Token.ThrowIfCancellationRequested();
+                // Re-applying a movie only refreshes text and artwork, so it is safe while sources load.
                 if (complete is not null && complete.Id == _item.Id && complete.Type == _item.Type &&
-                    _request is null && _resultsVideoId is null)
+                    (isMovie || (_request is null && _resultsVideoId is null)))
                 {
                     _item = complete;
                     ApplyItem(complete);
@@ -199,8 +230,10 @@ public sealed partial class DetailsPage : Page
             "IMDb ID: " + item.Id
         });
 
-        if (Uri.TryCreate(item.Background, UriKind.Absolute, out var backdropUri))
-            Backdrop.Source = new BitmapImage(backdropUri);
+        // Skip reloading identical artwork when fuller metadata arrives for the same title.
+        if (Uri.TryCreate(item.Background, UriKind.Absolute, out var backdropUri) &&
+            (Backdrop.Source as BitmapImage)?.UriSource?.AbsoluteUri != backdropUri.AbsoluteUri)
+            Backdrop.Source = new BitmapImage(backdropUri) { DecodePixelWidth = 1920 };
 
         var isSeries = string.Equals(item.Type, "series", StringComparison.OrdinalIgnoreCase);
         _seriesVideos = isSeries
@@ -314,7 +347,7 @@ public sealed partial class DetailsPage : Page
         {
             SelectedEpisodeText.Text = string.Empty;
             SelectedEpisodeText.Visibility = Visibility.Collapsed;
-            LoadStreamsButton.Content = "Play";
+            LoadStreamsButton.Content = "Play" + RecommendedSuffix();
             return;
         }
 
@@ -329,7 +362,7 @@ public sealed partial class DetailsPage : Page
 
             SelectedEpisodeText.Text = $"{seasonText}  •  Episode {episode}: {episodeTitle}";
             SelectedEpisodeText.Visibility = Visibility.Visible;
-            LoadStreamsButton.Content = $"Play S{season} E{episode}";
+            LoadStreamsButton.Content = $"Play S{season} E{episode}" + RecommendedSuffix();
         }
         else
         {
@@ -426,6 +459,12 @@ public sealed partial class DetailsPage : Page
         StreamStatusText.Text = LoadStreamsButton.IsEnabled
             ? "Select the episode to see sources, or choose Play."
             : "No verified episode is available.";
+        _waitingToPlay = false;
+        _pendingServerStream = null;
+        ServerOfflineBanner.Visibility = Visibility.Collapsed;
+        HideStreamsEmpty();
+        SetSkeletonVisible(false);
+        UpdateHeroPlayLabel();
     }
 
     private string? GetSelectedVideoId()
@@ -437,18 +476,162 @@ public sealed partial class DetailsPage : Page
         return EpisodeIdentity.Resolve(_item.Id, (EpisodeRail.SelectedItem as EpisodeOption)?.Video);
     }
 
+    // One press: play the recommended (first-ranked) source. If sources are still
+    // loading, wait for every add-on so the best one is chosen, then play it.
     private async void PlayFirstStream(object sender, RoutedEventArgs e)
     {
-        if (StreamList.Items.Count > 0 && StreamList.Items[0] is StreamItem first)
+        if (_waitingToPlay) return;
+        var requestedId = GetSelectedVideoId();
+        bool loaded;
+        if (_request is not null && _loadTask is { } pending)
         {
-            await PlaySelectedStreamAsync(first);
-            return;
+            _waitingToPlay = true;
+            StreamStatusText.Text = "Finding the best source\u2026";
+            try { loaded = await pending; }
+            finally { _waitingToPlay = false; }
+        }
+        else if (StreamList.Items.Count > 0)
+        {
+            loaded = true;
+        }
+        else
+        {
+            loaded = await LoadStreamsAsync();
         }
 
-        var requestedId = GetSelectedVideoId();
-        if (_request is not null || !await LoadStreamsAsync()) return;
-        if (ReferenceEquals(Frame?.Content, this) && requestedId == _resultsVideoId && StreamList.Items.Count > 0 && StreamList.Items[0] is StreamItem available)
-            await PlaySelectedStreamAsync(available);
+        if (!loaded || !ReferenceEquals(Frame?.Content, this) || requestedId != _resultsVideoId) return;
+        if (StreamList.Items.Count > 0 && StreamList.Items[0] is StreamItem best)
+            await PlaySelectedStreamAsync(best);
+    }
+
+    private string RecommendedSuffix()
+    {
+        var best = StreamList.Items.OfType<StreamItem>().FirstOrDefault();
+        var label = best is null ? null : StreamQuality.Label(StreamQuality.Rank(best));
+        return label is null ? string.Empty : "  \u00B7  " + label;
+    }
+
+    private static void InsertRanked(ObservableCollection<StreamItem> streams, StreamItem stream)
+    {
+        // Later add-ons can return better sources, so keep the whole list ranked, not just each batch.
+        var index = 0;
+        while (index < streams.Count && StreamPlaybackOrder.Compare(streams[index], stream) <= 0) index++;
+        streams.Insert(index, stream);
+    }
+
+    private void MarkRecommended(IList<StreamItem> streams)
+    {
+        for (var i = 0; i < streams.Count; i++) streams[i].IsRecommended = i == 0;
+        UpdateHeroPlayLabel();
+    }
+
+    private void SetSkeletonVisible(bool visible)
+    {
+        StreamSkeleton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible)
+        {
+            _skeletonPulse?.Stop();
+            return;
+        }
+        if (_skeletonPulse is null)
+        {
+            var pulse = new DoubleAnimation
+            {
+                From = 1, To = 0.45, Duration = new Duration(TimeSpan.FromMilliseconds(700)),
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+            Storyboard.SetTarget(pulse, StreamSkeleton);
+            Storyboard.SetTargetProperty(pulse, "Opacity");
+            _skeletonPulse = new Storyboard();
+            _skeletonPulse.Children.Add(pulse);
+        }
+        _skeletonPulse.Begin();
+    }
+
+    private void ShowStreamsEmpty(string glyph, string title, string message, string? actionText, EmptyStateAction action)
+    {
+        _emptyAction = action;
+        StreamsEmptyState.Show(glyph, title, message, actionText);
+    }
+
+    private void HideStreamsEmpty()
+    {
+        _emptyAction = EmptyStateAction.None;
+        StreamsEmptyState.Visibility = Visibility.Collapsed;
+    }
+
+    private async void StreamsEmptyAction(object sender, RoutedEventArgs e)
+    {
+        switch (_emptyAction)
+        {
+            case EmptyStateAction.Retry:
+                await LoadStreamsAsync();
+                break;
+            case EmptyStateAction.OpenAddons:
+                if (Frame.CanGoBack) Frame.GoBack();
+                if (Frame.Content is MainPage main) main.OpenSection("Add-ons");
+                break;
+        }
+    }
+
+    private async Task<bool> IsServerReachableAsync(Uri serviceUrl)
+    {
+        if (DateTimeOffset.UtcNow < _serverHealthyUntil) return true;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        try
+        {
+            await _serviceClient.TestAsync(serviceUrl, timeout.Token);
+            _serverHealthyUntil = DateTimeOffset.UtcNow + ServerCheckReuse;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            _serverHealthyUntil = default;
+            DiagnosticsService.Current.Warn("server", $"Streaming server {serviceUrl.Host} unreachable: {exception.Message}");
+            return false;
+        }
+    }
+
+    private void ShowServerOffline(Uri serviceUrl, bool retried = false)
+    {
+        var hasDirect = StreamList.Items.OfType<StreamItem>()
+            .Any(stream => stream.Resolution.Kind == StreamResolutionKind.NativeDirect);
+        ServerOfflineText.Text = (retried ? "Still can't reach " : "Can't reach ") + serviceUrl.Host +
+            ". Check that your server is running, then retry." +
+            (hasDirect ? " Direct sources can still play." : string.Empty);
+        ServerOfflineBanner.Visibility = Visibility.Visible;
+        StreamStatusText.Text = "Server offline";
+        ServerRetryButton.Focus(FocusState.Keyboard);
+    }
+
+    private async void RetryServer(object sender, RoutedEventArgs e)
+    {
+        var serviceUrl = PrototypeSettings.GetStreamingServiceUrl();
+        if (serviceUrl is null) return;
+        ServerRetryButton.IsEnabled = false;
+        ServerRetryButton.Content = "Checking\u2026";
+        try
+        {
+            if (!await IsServerReachableAsync(serviceUrl))
+            {
+                ShowServerOffline(serviceUrl, retried: true);
+                return;
+            }
+            ServerOfflineBanner.Visibility = Visibility.Collapsed;
+            StreamStatusText.Text = DescribeStreams(StreamList.Items.OfType<StreamItem>().ToList(), false);
+            var pending = _pendingServerStream;
+            _pendingServerStream = null;
+            if (pending is not null && StreamList.Items.Contains(pending))
+                await PlaySelectedStreamAsync(pending);
+            else
+                LoadStreamsButton.Focus(FocusState.Keyboard);
+        }
+        finally
+        {
+            ServerRetryButton.IsEnabled = true;
+            ServerRetryButton.Content = "Retry";
+        }
     }
 
     private async void ToggleLibrary(object sender, RoutedEventArgs e)
@@ -490,12 +673,21 @@ public sealed partial class DetailsPage : Page
                 ? "Remove from Library" : "Add to Library";
     }
 
-    private async Task<bool> LoadStreamsAsync()
+    private Task<bool> LoadStreamsAsync()
+    {
+        var task = LoadStreamsCoreAsync();
+        _loadTask = task;
+        return task;
+    }
+
+    private async Task<bool> LoadStreamsCoreAsync()
     {
         if (_item is null) return false;
 
         var videoId = GetSelectedVideoId();
         _resultsVideoId = null;
+        HideStreamsEmpty();
+        ServerOfflineBanner.Visibility = Visibility.Collapsed;
         StreamsHeading.Text = _selectedVideo is null ? "Streams" : $"Streams for {_selectedVideo.EpisodeBadge}";
         if (string.IsNullOrWhiteSpace(videoId))
         {
@@ -518,16 +710,35 @@ public sealed partial class DetailsPage : Page
         {
             BusyIndicator.IsActive = false;
             LoadStreamsButton.IsEnabled = true;
-            StreamStatusText.Text = "Add a compatible provider from Add-ons, or sign in to sync your configured providers.";
+            StreamStatusText.Text = "No stream providers";
+            ShowStreamsEmpty("\uEA86", "No stream providers yet",
+                "Add a provider in Add-ons, or sign in to sync your Stremio add-ons.", "Open Add-ons",
+                EmptyStateAction.OpenAddons);
             return false;
+        }
+
+        // Revisiting a title within a few minutes reuses its ranked sources instantly.
+        var cacheKey = SourceCacheKey(_item.Type, videoId, addons);
+        if (SourceCache.TryGetValue(cacheKey, out var cachedSources))
+        {
+            var restored = new ObservableCollection<StreamItem>(cachedSources);
+            StreamList.ItemsSource = restored;
+            _resultsVideoId = videoId;
+            BusyIndicator.IsActive = false;
+            LoadStreamsButton.IsEnabled = true;
+            MarkRecommended(restored);
+            StreamStatusText.Text = DescribeStreams(restored, checkingProviders: false) + "  \u2022  Recently found";
+            return true;
         }
 
         var request = new CancellationTokenSource();
         _request = request;
         var cancellationToken = request.Token;
         BusyIndicator.IsActive = true;
-        LoadStreamsButton.IsEnabled = false;
-        StreamStatusText.Text = $"Searching {addons.Count} add-on(s) for {videoId}…";
+        // Play stays enabled: pressing it while loading waits for the best source.
+        LoadStreamsButton.IsEnabled = true;
+        SetSkeletonVisible(true);
+        StreamStatusText.Text = $"Searching {addons.Count} add-on(s)\u2026";
 
         var type = _item.Type;
         var remaining = addons.Count;
@@ -547,25 +758,44 @@ public sealed partial class DetailsPage : Page
                 remaining--;
                 if (result.Status == ProviderStatus.TimedOut) timedOut++;
                 if (result.Status == ProviderStatus.Failed) failed++;
-                // Append ranked provider batches without replacing existing focused containers.
+                // Insert each source at its global rank; inserting (not replacing) keeps focused containers alive.
                 foreach (var stream in OrderAndDeduplicateStreams(result.Streams.Where(IsPlayable)))
-                    if (identities.Add(StreamIdentity(stream))) streams.Add(stream);
+                    if (identities.Add(StreamIdentity(stream))) InsertRanked(streams, stream);
                 _resultsVideoId = result.VideoId;
-                LoadStreamsButton.IsEnabled = streams.Count > 0;
-                StreamStatusText.Text = DescribeStreams(streams, remaining > 0);
+                if (streams.Count > 0) SetSkeletonVisible(false);
+                MarkRecommended(streams);
+                if (!_waitingToPlay) StreamStatusText.Text = DescribeStreams(streams, remaining > 0);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            SetSkeletonVisible(false);
             var playable = streams;
-            StreamStatusText.Text = playable.Count == 0
-                ? $"No playable streams found for {videoId}. Try another episode or check Add-ons."
-                : DescribeStreams(playable, checkingProviders: false) +
-                  (PrototypeSettings.GetWatchProgress(_item.Type, _item.Id, videoId) is WatchProgress progress
-                      ? $"  •  Resume available: {progress.RemainingText}"
-                      : "");
-            if (failed + timedOut == addons.Count) StreamStatusText.Text = "No providers responded successfully.";
+            var label = _selectedVideo is null ? "this title" : _selectedVideo.EpisodeBadge;
+            if (playable.Count == 0 && failed + timedOut == addons.Count)
+            {
+                StreamStatusText.Text = "No providers responded";
+                ShowStreamsEmpty("\uE783", "Your add-ons didn't respond",
+                    $"None of your {addons.Count} add-on(s) answered in time. Check your connection, then try again.",
+                    "Try again", EmptyStateAction.Retry);
+                return true;
+            }
+            if (playable.Count == 0)
+            {
+                StreamStatusText.Text = "No playable sources";
+                ShowStreamsEmpty("\uE721", "No playable sources found",
+                    $"Your add-ons had nothing this console can play for {label}. Try another episode, or add more providers.",
+                    "Open Add-ons", EmptyStateAction.OpenAddons);
+                return true;
+            }
+
+            StreamStatusText.Text = DescribeStreams(playable, checkingProviders: false) +
+                (PrototypeSettings.GetWatchProgress(_item.Type, _item.Id, videoId) is WatchProgress progress
+                    ? $"  \u2022  Resume available: {progress.RemainingText}"
+                    : "");
             if (timedOut > 0) StreamStatusText.Text += $"  Timed out: {timedOut}.";
             if (failed > 0) StreamStatusText.Text += $"  Failed: {failed}.";
+            // Don't cache partial results: a slow provider deserves another chance next time.
+            if (timedOut == 0 && failed == 0) SourceCache.Set(cacheKey, playable.ToList());
             return true;
         }
         catch (OperationCanceledException)
@@ -577,6 +807,7 @@ public sealed partial class DetailsPage : Page
             if (ReferenceEquals(_request, request))
             {
                 BusyIndicator.IsActive = false;
+                SetSkeletonVisible(false);
                 LoadStreamsButton.IsEnabled = true;
                 _request = null;
             }
@@ -673,6 +904,23 @@ public sealed partial class DetailsPage : Page
                     Content = "Open Server under Developer / Advanced, connect your server, then try this stream again.",
                     CloseButtonText = "OK"
                 }.ShowAsync();
+                ResetStreamOpening();
+                return;
+            }
+
+            // Check the server first so an outage shows a clear notice here,
+            // rather than a generic playback error after the player opens.
+            StreamStatusText.Text = "Checking your streaming server\u2026";
+            if (!await IsServerReachableAsync(serviceUrl))
+            {
+                _pendingServerStream = stream;
+                ResetStreamOpening();
+                if (ReferenceEquals(Frame?.Content, this)) ShowServerOffline(serviceUrl);
+                return;
+            }
+            ServerOfflineBanner.Visibility = Visibility.Collapsed;
+            if (!ReferenceEquals(Frame?.Content, this))
+            {
                 ResetStreamOpening();
                 return;
             }

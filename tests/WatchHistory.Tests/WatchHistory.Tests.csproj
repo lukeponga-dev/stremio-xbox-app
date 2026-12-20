@@ -16,5 +16,10 @@
     <Compile Include="../../src/StremioXboxPrototype/Services/PrototypeSettings.cs" Link="PrototypeSettings.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/AccountLibrarySync.cs" Link="AccountLibrarySync.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/TvLayout.cs" Link="TvLayout.cs" />
+    <Compile Include="../../src/StremioXboxPrototype/Services/WeeklyRotation.cs" Link="WeeklyRotation.cs" />
+    <Compile Include="../../src/StremioXboxPrototype/Services/StreamQuality.cs" Link="StreamQuality.cs" />
+    <Compile Include="../../src/StremioXboxPrototype/Services/CatalogPool.cs" Link="CatalogPool.cs" />
+    <Compile Include="../../src/StremioXboxPrototype/Services/CatalogCache.cs" Link="CatalogCache.cs" />
+    <Compile Include="../../src/StremioXboxPrototype/Services/PosterDecode.cs" Link="PosterDecode.cs" />
   </ItemGroup>
 </Project>

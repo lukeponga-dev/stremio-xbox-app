@@ -14,7 +14,7 @@ public sealed partial class ShellPage : Page
     private Control? _returnTarget;
     private bool _menuOpen;
     private string _section = "Home";
-    private readonly SolidColorBrush _active = new(Color.FromArgb(255, 33, 71, 89));
+    private readonly SolidColorBrush _active = new(Color.FromArgb(255, 20, 54, 92));
     private readonly SolidColorBrush _inactive = new(Colors.Transparent);
 
     public ShellPage()
@@ -141,6 +141,21 @@ public sealed partial class ShellPage : Page
                     buttons[next].Focus(FocusState.Keyboard);
                 break;
         }
+    }
+
+    // LB / RB switch top-level tabs from anywhere on the main screen (rail or content).
+    // Details and Player handle the shoulder buttons themselves, so only MainPage is affected.
+    private void ShellKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Handled || e.Key is not (VirtualKey.GamepadLeftShoulder or VirtualKey.GamepadRightShoulder)) return;
+        if (ContentFrame.Content is not MainPage main) return;
+        if (FocusManager.GetFocusedElement() is TextBox or PasswordBox) return;
+
+        e.Handled = true;
+        var railFocused = MenuButtonFocused();
+        main.CycleSection(e.Key == VirtualKey.GamepadRightShoulder ? 1 : -1);
+        if (railFocused) FocusLeftRail();
+        else if (FocusManager.GetFocusedElement() is null) FocusContent();
     }
 
     private void ContentFocusBoundary(UIElement sender, NoFocusCandidateFoundEventArgs args)

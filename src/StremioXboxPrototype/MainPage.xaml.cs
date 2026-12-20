@@ -34,6 +34,8 @@ public sealed partial class MainPage : Page
     private Button? _firstKeyboardKey;
     private readonly DispatcherTimer _memoryTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private Control? _lastFocusedItem;
+    private ListViewBase? _lastOpenedGrid;
+    private MetaItem? _lastOpenedItem;
     private bool _isSignedIn;
     private bool _isSyncing;
     private bool _discoverHasResults;
@@ -87,15 +89,22 @@ public sealed partial class MainPage : Page
     {
         base.OnNavigatedTo(e);
         RefreshContinueWatching();
-        // Returning from Details/Player should restore the last content position.
-        // If that virtualized control has been recycled, fall back to the Home tab
-        // instead of leaving gamepad focus on a detached element.
-        if (_lastFocusedItem is not null && _lastFocusedItem.IsEnabled &&
-            _lastFocusedItem.Visibility == Visibility.Visible &&
-            _lastFocusedItem.Focus(FocusState.Programmatic))
+        // Returning from Details/Player should restore the card the user opened.
+        // Wait for layout so shelf containers exist, prefer matching the title by
+        // identity (containers can be recycled), then fall back to the old control.
+        _ = Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Low, RestoreFocusAfterReturn);
+    }
+
+    private void RestoreFocusAfterReturn()
+    {
+        if (RestoreOpenedCard()) return;
+        if (_lastOpenedGrid is null && _lastFocusedItem is { IsEnabled: true, Visibility: Visibility.Visible } previous &&
+            previous.Focus(FocusState.Keyboard))
             return;
 
         _lastFocusedItem = null;
+        _lastOpenedGrid = null;
+        _lastOpenedItem = null;
         Shell?.FocusContent();
     }
 
@@ -143,6 +152,59 @@ public sealed partial class MainPage : Page
         finally { _isSyncing = false; }
     }
 
+    /// <summary>Fills Home shelves from a catalog pool. Returns the pool size.</summary>
+    private int ApplyHomeShelf(string type, IReadOnlyList<MetaItem> catalog)
+    {
+        // Identity-keyed weekly order: saved and refreshed catalogs produce the same shelves.
+        var items = WeeklyRotation.Shuffle(catalog, DateTimeOffset.Now, "home-" + type, item => item.Type + ":" + item.Id);
+        if (type == "movie")
+        {
+            SetShelfItems(MovieGrid, items.Take(8));
+            SetShelfItems(TrendingMoviesGrid, items.Skip(8).Take(8));
+            TrendingMoviesShelf.Visibility = TrendingMoviesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            SetShelfItems(SeriesGrid, items.Take(12));
+            PopularSeriesShelf.Visibility = SeriesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (type == "movie" || _featuredItem is null)
+        {
+            var featured = items.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Background)) ?? items.FirstOrDefault();
+            // Only swap the hero when the title changes, so a refresh does not reload the artwork.
+            if (featured is not null && !(featured.Id == _featuredItem?.Id && featured.Type == _featuredItem?.Type))
+            {
+                _featuredItem = featured;
+                FeaturedTitleText.Text = featured.Name;
+                FeaturedMetadataText.Text = string.Join("  |  ", new[] { featured.ReleaseInfo, featured.Type == "series" ? "Series" : "Movie", string.IsNullOrWhiteSpace(featured.ImdbRating) ? null : "Rating " + featured.ImdbRating }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                FeaturedDescriptionText.Text = string.IsNullOrWhiteSpace(featured.Description) ? "Explore more from your configured add-ons." : featured.Description;
+                FeaturedArtwork.Source = null;
+                if (Uri.TryCreate(featured.Background ?? featured.Poster, UriKind.Absolute, out var artworkUri) &&
+                    (artworkUri.Scheme == Uri.UriSchemeHttp || artworkUri.Scheme == Uri.UriSchemeHttps))
+                    FeaturedArtwork.Source = new BitmapImage(artworkUri) { DecodePixelWidth = 1600 };
+            }
+        }
+        UpdateHomeGridColumns(ContentSurface.ActualWidth);
+        if (items.Count > 0)
+        {
+            HomeShelves.Visibility = Visibility.Visible;
+            HomeLoadingPanel.Visibility = Visibility.Collapsed;
+            HomeUnavailablePanel.Visibility = Visibility.Collapsed;
+        }
+        return items.Count;
+    }
+
+    private static void SetShelfItems(GridView grid, IEnumerable<MetaItem> items)
+    {
+        var list = items.ToList();
+        // Leave an identical shelf alone so a background refresh keeps focus and loaded posters.
+        if (grid.Items.Count == list.Count &&
+            grid.Items.OfType<MetaItem>().Select(item => item.Type + ":" + item.Id)
+                .SequenceEqual(list.Select(item => item.Type + ":" + item.Id)))
+            return;
+        grid.ItemsSource = list;
+    }
+
     private async Task LoadHomeAsync()
     {
         RefreshContinueWatching();
@@ -151,8 +213,26 @@ public sealed partial class MainPage : Page
         HomeLoadingPanel.Visibility = ContinueWatchingGrid.Items.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
         HomeShelves.Visibility = ContinueWatchingGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HomeUnavailablePanel.Visibility = Visibility.Collapsed;
+        var showingSaved = new HashSet<string>(StringComparer.Ordinal);
         try
         {
+            // Show the last saved catalog immediately on a cold start, then refresh in the background.
+            if (MovieGrid.Items.Count + SeriesGrid.Items.Count == 0)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var savedMovies = CatalogCache.ReadAsync("movie", now);
+                var savedSeries = CatalogCache.ReadAsync("series", now);
+                var saved = await Task.WhenAll(savedMovies, savedSeries);
+                request.Token.ThrowIfCancellationRequested();
+                if (saved[0] is { } cachedMovies && ApplyHomeShelf("movie", cachedMovies) > 0) showingSaved.Add("movie");
+                if (saved[1] is { } cachedSeries && ApplyHomeShelf("series", cachedSeries) > 0) showingSaved.Add("series");
+                if (showingSaved.Count > 0)
+                {
+                    NetworkStatusText.Text = "Showing saved titles \u00B7 refreshing\u2026";
+                    if (FocusManager.GetFocusedElement() is null) Shell?.FocusContent();
+                }
+            }
+
             var movies = LoadShelfAsync("movie");
             var series = LoadShelfAsync("series");
             var counts = await Task.WhenAll(movies, series);
@@ -160,70 +240,47 @@ public sealed partial class MainPage : Page
             if (counts.All(count => count < 0))
                 throw new InvalidOperationException("Both catalogs are unavailable.");
             NetworkStatusText.Text = $"Loaded {counts.Sum(count => Math.Max(0, count))} catalog items" +
-                (counts.Any(count => count < 0) ? " · Some titles unavailable" : "");
+                (counts.Any(count => count < 0) ? " \u00B7 Some titles unavailable" : "");
             DiagnosticsService.Current.Info("catalog", NetworkStatusText.Text);
 
             async Task<int> LoadShelfAsync(string type)
             {
                 try
                 {
-                    var items = await _client.GetCatalogAsync(type, cancellationToken: request.Token);
+                    // Three popular pages (~150 titles) widen the pool the weekly rotation draws from.
+                    var catalog = await CatalogPool.LoadAsync(
+                        (skip, token) => _client.GetCatalogAsync(type, cancellationToken: token, skip: skip),
+                        CatalogPool.DefaultPages, request.Token);
                     request.Token.ThrowIfCancellationRequested();
-                    if (type == "movie")
-                    {
-                        MovieGrid.ItemsSource = items.Take(8).ToList();
-                        TrendingMoviesGrid.ItemsSource = items.Skip(8).Take(8).ToList();
-                        TrendingMoviesShelf.Visibility = TrendingMoviesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    }
-                    else
-                    {
-                        SeriesGrid.ItemsSource = items.Take(12).ToList();
-                        PopularSeriesShelf.Visibility = SeriesGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                    }
-                    if (type == "movie" || _featuredItem is null)
-                    {
-                        var featured = items.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Background)) ?? items.FirstOrDefault();
-                        if (featured is not null)
-                        {
-                            _featuredItem = featured;
-                            FeaturedTitleText.Text = featured.Name;
-                            FeaturedMetadataText.Text = string.Join("  |  ", new[] { featured.ReleaseInfo, featured.Type == "series" ? "Series" : "Movie", string.IsNullOrWhiteSpace(featured.ImdbRating) ? null : "Rating " + featured.ImdbRating }.Where(value => !string.IsNullOrWhiteSpace(value)));
-                            FeaturedDescriptionText.Text = string.IsNullOrWhiteSpace(featured.Description) ? "Explore more from your configured add-ons." : featured.Description;
-                            FeaturedArtwork.Source = null;
-                            if (Uri.TryCreate(featured.Background ?? featured.Poster, UriKind.Absolute, out var artworkUri) &&
-                                (artworkUri.Scheme == Uri.UriSchemeHttp || artworkUri.Scheme == Uri.UriSchemeHttps))
-                                FeaturedArtwork.Source = new BitmapImage(artworkUri) { DecodePixelWidth = 1600 };
-                        }
-                    }
-                    UpdateHomeGridColumns(ContentSurface.ActualWidth);
-                    if (items.Count > 0)
-                    {
-                        HomeShelves.Visibility = Visibility.Visible;
-                        HomeLoadingPanel.Visibility = Visibility.Collapsed;
-                    }
-                    return items.Count;
+                    _ = CatalogCache.WriteAsync(type, catalog);
+                    showingSaved.Remove(type);
+                    return ApplyHomeShelf(type, catalog);
                 }
                 catch (OperationCanceledException) when (request.IsCancellationRequested) { throw; }
                 catch (Exception exception)
                 {
                     DiagnosticsService.Current.Warn("catalog", type + " catalog: " + exception.Message);
-                    return -1;
+                    // Saved titles are already on screen; keep them rather than reporting a failure.
+                    return showingSaved.Contains(type) ? 0 : -1;
                 }
             }
+            if (showingSaved.Count > 0)
+                NetworkStatusText.Text = "Showing saved titles \u00B7 couldn't refresh";
             var empty = MovieGrid.Items.Count + TrendingMoviesGrid.Items.Count + SeriesGrid.Items.Count + ContinueWatchingGrid.Items.Count == 0;
             HomeShelves.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
-            HomeUnavailablePanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-            HomeStateTitle.Text = "No titles found yet";
-            HomeStateText.Text = "Try refreshing the catalog in a moment.";
+            if (empty)
+                HomeUnavailablePanel.Show("\uE8B2", "No titles found yet",
+                    "The catalog returned nothing this time. Try refreshing in a moment.", "Try again");
+            else
+                HomeUnavailablePanel.Visibility = Visibility.Collapsed;
         }
         catch (OperationCanceledException) { }
         catch (Exception exception)
         {
             NetworkStatusText.Text = "Catalog unavailable";
             DiagnosticsService.Current.Error("catalog", exception.Message);
-            HomeStateTitle.Text = "We couldn't load your movies and series";
-            HomeStateText.Text = "Check your internet connection, then try again.";
-            HomeUnavailablePanel.Visibility = Visibility.Visible;
+            HomeUnavailablePanel.Show("\uE783", "We couldn't load your movies and series",
+                "Check your internet connection, then try again.", "Try again");
             HomeShelves.Visibility = ContinueWatchingGrid.Items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (ContinueWatchingGrid.Items.Count > 0)
             {
@@ -273,9 +330,36 @@ public sealed partial class MainPage : Page
         }
         e.Handled = true;
         if (DiscoverPanel.Visibility != Visibility.Visible)
+        {
+            // From Home and other tabs, Y goes straight to typing with the controller keyboard.
             ShowDiscover(this, new RoutedEventArgs());
+            Shell?.SelectSection("Search");
+            if (SearchKeyboardPanel.Visibility != Visibility.Visible)
+                ToggleSearchKeyboard(this, new RoutedEventArgs());
+            return;
+        }
         SearchBox.Focus(FocusState.Programmatic);
     }
+
+    // LB / RB cycle the primary tabs in rail order.
+    private static readonly string[] TabOrder = { "Home", "Discover", "Library", "Add-ons", "Profile", "Settings" };
+
+    internal string CurrentSection =>
+        HomePanel.Visibility == Visibility.Visible ? "Home" :
+        DiscoverPanel.Visibility == Visibility.Visible ? "Discover" :
+        LibraryPanel.Visibility == Visibility.Visible ? "Library" :
+        AddonsPanel.Visibility == Visibility.Visible ? "Add-ons" :
+        AccountPanel.Visibility == Visibility.Visible ? "Profile" : "Settings";
+
+    internal string CycleSection(int delta)
+    {
+        var next = TabOrder[NextTabIndex(Array.IndexOf(TabOrder, CurrentSection), delta, TabOrder.Length)];
+        OpenSection(next);
+        return next;
+    }
+
+    internal static int NextTabIndex(int current, int delta, int count) =>
+        ((Math.Max(0, current) + delta) % count + count) % count;
 
     private void SetDiscoverResultsVisible(bool visible)
     {
@@ -482,9 +566,15 @@ public sealed partial class MainPage : Page
         container.LostFocus -= PosterLostFocus;
         if (args.InRecycleQueue)
         {
-            FindPosterCard(container)?.SetFocused(false);
+            var recycled = FindPosterCard(container);
+            recycled?.SetFocused(false);
+            // Off-screen cards in long grids (Discover, Library) release their decoded posters.
+            recycled?.ReleaseArtwork();
             return;
         }
+        // Phase 1 runs after the template has bound the new item, so a card reused for a
+        // different title has already reloaded; this only restores a released same-title card.
+        if (args.Phase > 0) FindPosterCard(container)?.EnsureArtwork();
         container.GotFocus += PosterGotFocus;
         container.LostFocus += PosterLostFocus;
         container.XYFocusLeft = null;
@@ -772,6 +862,8 @@ public sealed partial class MainPage : Page
     {
         if (_featuredItem is null) return;
         _lastFocusedItem = FocusManager.GetFocusedElement() as Control;
+        _lastOpenedGrid = null;
+        _lastOpenedItem = null;
         Frame.Navigate(typeof(DetailsPage), _featuredItem);
     }
 
@@ -779,7 +871,23 @@ public sealed partial class MainPage : Page
     {
         if (e.ClickedItem is not MetaItem item) return;
         _lastFocusedItem = FocusManager.GetFocusedElement() as Control;
+        _lastOpenedGrid = sender as ListViewBase;
+        _lastOpenedItem = item;
         Frame.Navigate(typeof(DetailsPage), item);
+    }
+
+    // Fallback when the original container was recycled or the shelf was rebuilt
+    // (e.g. Continue Watching refreshes): find the same title again by identity.
+    private bool RestoreOpenedCard()
+    {
+        if (_lastOpenedGrid is not { Visibility: Visibility.Visible } grid || _lastOpenedItem is not { } opened)
+            return false;
+        var match = grid.Items.OfType<MetaItem>()
+            .FirstOrDefault(item => item.Id == opened.Id && item.Type == opened.Type);
+        if (match is null) return false;
+        grid.ScrollIntoView(match);
+        grid.UpdateLayout();
+        return grid.ContainerFromItem(match) is Control container && container.Focus(FocusState.Keyboard);
     }
 
     private void PlayDirectUrl(object sender, RoutedEventArgs e)
@@ -924,13 +1032,13 @@ public sealed partial class MainPage : Page
             return;
         }
 
-        var betaCode = SignedPlaybackCodeBox.Password.Trim();
-        SignedPlaybackCodeBox.Password = "";
-        await ConnectServerAsync(uri, save: true, betaCode: betaCode.Length == 0 ? null : betaCode);
+        await ConnectServerAsync(uri, save: true);
     }
 
     private async Task CheckSavedServerAsync()
     {
+        // The beta access code feature was removed; wipe any code an earlier build saved.
+        LegacyBetaAccess.Forget();
         var uri = PrototypeSettings.GetStreamingServiceUrl();
         if (uri is null)
         {
@@ -945,7 +1053,7 @@ public sealed partial class MainPage : Page
         await ConnectServerAsync(uri, save: false);
     }
 
-    private async Task ConnectServerAsync(Uri uri, bool save, string? betaCode = null)
+    private async Task ConnectServerAsync(Uri uri, bool save)
     {
         // A new attempt supersedes the previous one. This prevents a slow server
         // response from overwriting the status of a more recent connection.
@@ -959,16 +1067,11 @@ public sealed partial class MainPage : Page
             StreamingServiceStatus.Text = $"Connecting to {uri.Host}:{uri.Port}...";
         try
         {
-            var version = await _streamingServiceClient.TestAsync(uri, request.Token, betaCode);
+            var version = await _streamingServiceClient.TestAsync(uri, request.Token);
             request.Token.ThrowIfCancellationRequested();
             // Persist a user-entered address only after it proves that it exposes
             // the Stremio Service settings endpoint.
-            if (save)
-            {
-                if (betaCode is not null) SignedPlaybackAccess.Save(uri, betaCode);
-                else if (!SignedPlaybackAccess.IsEnabledFor(uri)) SignedPlaybackAccess.Clear();
-                PrototypeSettings.SetStreamingServiceUrl(uri);
-            }
+            if (save) PrototypeSettings.SetStreamingServiceUrl(uri);
             StreamingServiceUrlBox.Text = PrototypeSettings.GetStreamingServiceUrlText();
             StreamingServerUrlText.Text = PrototypeSettings.GetStreamingServiceUrlText();
             ServerConnectionState.Text = "Online";
@@ -1002,8 +1105,6 @@ public sealed partial class MainPage : Page
     {
         _serverRequest?.Cancel();
         PrototypeSettings.ClearStreamingServiceUrl();
-        SignedPlaybackAccess.Clear();
-        SignedPlaybackCodeBox.Password = "";
         StreamingServiceUrlBox.Text = "";
         StreamingServerUrlText.Text = "Not configured";
         ServerConnectionState.Text = "Offline";
@@ -1743,8 +1844,8 @@ public sealed class AddonCardView
         RemoveVisibility = removable ? Visibility.Visible : Visibility.Collapsed;
         ShareVisibility = Visibility.Visible;
         StatusText = statusText ?? (removable ? "Installed" : "Built-in");
-        StatusBackground = statusBackground ?? (removable ? "#173A2D" : "#12354A");
-        StatusForeground = statusForeground ?? (removable ? "#9BE7BD" : "#8EDBFF");
+        StatusBackground = statusBackground ?? (removable ? "#173A2D" : "#12304F");
+        StatusForeground = statusForeground ?? (removable ? "#9BE7BD" : "#7FE9F5");
         LogoSource = logoUri is null ? null : new BitmapImage(logoUri);
     }
 

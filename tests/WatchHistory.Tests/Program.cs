@@ -103,6 +103,34 @@ Check(StreamPlaybackOrder.Order(candidatesByReliability).Select(s => s.Title).Se
     "Direct 3 GB", "Seeders: 50 1 GB", "Seeders: 50 2 GB", "Seeders: 5 400 MB", "Unknown 200 MB", "Seeders: 0 100 MB"
 }), "Playback ranking prefers direct sources, healthy swarms, then size; unknown peers precede zero peers");
 Check(StreamPlaybackOrder.Order(Array.Empty<StreamItem>()).Count() == 0, "Empty stream list sorts safely");
+Check(StreamQuality.Rank("Torrentio\n4k HDR") == 4 && StreamQuality.Rank("Movie.2023.2160p.WEB") == 4 &&
+      StreamQuality.Rank("1080p WEB-DL") == 3 && StreamQuality.Rank("720p") == 2 && StreamQuality.Rank("480p") == 1,
+    "Quality rank reads common resolution tags");
+Check(StreamQuality.Rank("Movie 2023 HDCAM 1080p") == StreamQuality.Low && StreamQuality.Rank("Movie TS 720p") == StreamQuality.Low,
+    "Camera releases rank below every resolution");
+Check(StreamQuality.Rank("Seeders: 1080 400 MB") == StreamQuality.Unknown && StreamQuality.Rank("DTS 5.1") == StreamQuality.Unknown,
+    "Quality rank ignores bare numbers and DTS audio");
+var candidatesByQuality = new[]
+{
+    new StreamItem { Title = "720p Seeders: 900", Resolution = StreamResolution.Service("torrent") },
+    new StreamItem { Title = "4K Seeders: 2", Resolution = StreamResolution.Service("torrent") },
+    new StreamItem { Title = "1080p Seeders: 40", Resolution = StreamResolution.Service("torrent") },
+    new StreamItem { Title = "4K Seeders: 30", Resolution = StreamResolution.Service("torrent") },
+    new StreamItem { Title = "CAM Seeders: 5000", Resolution = StreamResolution.Service("torrent") },
+    new StreamItem { Title = "1080p Seeders: 300", Resolution = StreamResolution.Service("torrent") }
+};
+Check(StreamPlaybackOrder.Order(candidatesByQuality).Select(s => s.Title).SequenceEqual(new[]
+{
+    "4K Seeders: 30", "1080p Seeders: 300", "1080p Seeders: 40", "720p Seeders: 900", "CAM Seeders: 5000", "4K Seeders: 2"
+}), "Healthy sources rank by quality then seeders; a weak 4K swarm never beats a healthy 1080p");
+var ranked = new List<StreamItem>();
+foreach (var stream in candidatesByQuality)
+{
+    var index = 0;
+    while (index < ranked.Count && StreamPlaybackOrder.Compare(ranked[index], stream) <= 0) index++;
+    ranked.Insert(index, stream);
+}
+Check(ranked.SequenceEqual(StreamPlaybackOrder.Order(candidatesByQuality)), "Incremental ranked insertion matches a full sort");
 Check(StreamFileSize.Read(new StreamItem { Description = "1080p 👤 400 💾 1.5 GB" }) == 1500000000, "Reads add-on file size without confusing seeders or resolution");
 Check(StreamFileSize.Read(new StreamItem { Title = "900 MiB" }) == 943718400, "Converts binary file-size units");
 Check(StreamFileSize.Read(new StreamItem { Title = "2 GB", BehaviorHints = new StreamBehaviorHints { VideoSize = 123 } }) == 123, "Structured size takes precedence");
@@ -267,7 +295,80 @@ await AccountLibrarySync.SyncAsync(client, "account-a", "test");
 Check(!PrototypeSettings.IsInLibrary(favorite.Id) && client.Remote.Single().Removed,
     "A remote deletion supersedes a cached favorite");
 
-Console.WriteLine($"All {checks} stream, watch-history, TV-layout, and account-sync checks passed.");
+var pool = Enumerable.Range(0, 50).ToArray();
+var monday = new DateTimeOffset(2026, 12, 14, 9, 0, 0, TimeSpan.FromHours(13));
+var sunday = new DateTimeOffset(2026, 12, 20, 22, 0, 0, TimeSpan.FromHours(13));
+var nextMonday = monday.AddDays(7);
+var thisWeek = WeeklyRotation.Shuffle(pool, monday, "home-movie");
+Check(thisWeek.SequenceEqual(WeeklyRotation.Shuffle(pool, sunday, "home-movie")), "Weekly rotation is stable within a week");
+Check(thisWeek.OrderBy(x => x).SequenceEqual(pool), "Weekly rotation keeps every title");
+Check(!thisWeek.Take(8).SequenceEqual(WeeklyRotation.Shuffle(pool, nextMonday, "home-movie").Take(8)), "Weekly rotation changes the next week");
+Check(!thisWeek.Take(8).SequenceEqual(WeeklyRotation.Shuffle(pool, monday, "home-series").Take(8)), "Movie and series rotations differ");
+Check(!thisWeek.Take(8).SequenceEqual(pool.Take(8)), "Weekly rotation does not keep catalog order");
+
+MetaItem Meta(int n) => new() { Id = "tt" + n, Type = "movie", Name = "Title " + n };
+IReadOnlyList<MetaItem> PageOf(int skip) => Enumerable.Range(skip, CatalogPool.PageSize).Select(Meta).ToList();
+var requestedSkips = new List<int>();
+var pooled = await CatalogPool.LoadAsync((skip, _) =>
+{
+    lock (requestedSkips) requestedSkips.Add(skip);
+    return Task.FromResult(PageOf(skip));
+});
+Check(requestedSkips.OrderBy(x => x).SequenceEqual(new[] { 0, 50, 100 }) && pooled.Count == 150 &&
+      pooled[0].Id == "tt0" && pooled[149].Id == "tt149", "Catalog pool loads three pages in order");
+var overlapping = CatalogPool.Merge(new[] { PageOf(0), (IReadOnlyList<MetaItem>)Enumerable.Range(45, 50).Select(Meta).ToList() });
+Check(overlapping.Count == 95 && overlapping.Select(m => m.Id).Distinct().Count() == 95,
+    "Catalog pool drops titles that shift between pages");
+var partial = await CatalogPool.LoadAsync((skip, _) => skip == 100
+    ? Task.FromException<IReadOnlyList<MetaItem>>(new HttpRequestException("page 3 down"))
+    : Task.FromResult(PageOf(skip)));
+Check(partial.Count == 100, "A failed extra page keeps the titles that did load");
+var firstPageFailed = false;
+try
+{
+    await CatalogPool.LoadAsync((skip, _) => skip == 0
+        ? Task.FromException<IReadOnlyList<MetaItem>>(new HttpRequestException("catalog down"))
+        : Task.FromResult(PageOf(skip)));
+}
+catch (HttpRequestException) { firstPageFailed = true; }
+Check(firstPageFailed, "First-page failure still reports the catalog as unavailable");
+Check(WeeklyRotation.Shuffle(pooled, monday, "home-movie").Take(16).Count(m => int.Parse(m.Id[2..]) >= 50) > 0,
+    "Weekly rotation draws from the wider pool, not just the first page");
+
+string MetaKey(MetaItem m) => m.Type + ":" + m.Id;
+var byIdentity = WeeklyRotation.Shuffle(pooled, monday, "home-movie", MetaKey);
+var reordered = pooled.Reverse().ToList();
+Check(byIdentity.Take(16).Select(MetaKey).SequenceEqual(WeeklyRotation.Shuffle(reordered, sunday, "home-movie", MetaKey).Take(16).Select(MetaKey)),
+    "Identity rotation keeps the same shelves when the catalog order shifts mid-week");
+Check(!byIdentity.Take(16).Select(MetaKey).SequenceEqual(WeeklyRotation.Shuffle(pooled, nextMonday, "home-movie", MetaKey).Take(16).Select(MetaKey)),
+    "Identity rotation still changes the next week");
+Check(byIdentity.Count == pooled.Count && byIdentity.Select(MetaKey).Distinct().Count() == pooled.Count,
+    "Identity rotation keeps every title exactly once");
+
+CatalogCache.Folder = Directory.CreateTempSubdirectory("catalog-cache-tests-").FullName;
+var nowUtc = DateTimeOffset.UtcNow;
+Check(await CatalogCache.ReadAsync("movie", nowUtc) is null, "Missing catalog cache reads as empty");
+var withVideos = PageOf(0).Select(m => { m.Videos.Add(new VideoItem { Id = m.Id + ":1:1" }); m.Cast.Add("Actor"); return m; }).ToList();
+await CatalogCache.WriteAsync("movie", withVideos);
+var restoredCatalog = await CatalogCache.ReadAsync("movie", nowUtc);
+Check(restoredCatalog is { Count: 50 } && restoredCatalog.Select(MetaKey).SequenceEqual(withVideos.Select(MetaKey)) &&
+      restoredCatalog.All(m => m.Videos.Count == 0 && m.Cast.Count == 0),
+    "Catalog cache round-trips card fields and drops heavy metadata");
+File.SetLastWriteTimeUtc(Path.Combine(CatalogCache.Folder, "home-catalog-movie.json"), (nowUtc - TimeSpan.FromDays(15)).UtcDateTime);
+Check(await CatalogCache.ReadAsync("movie", nowUtc) is null, "Catalog cache older than two weeks is ignored");
+File.WriteAllText(Path.Combine(CatalogCache.Folder, "home-catalog-series.json"), "{not json");
+DiagnosticsService.ExpectedWarnings = 1;
+Check(await CatalogCache.ReadAsync("series", nowUtc) is null && DiagnosticsService.ExpectedWarnings == 0 &&
+      DiagnosticsService.LastWarning?.StartsWith("catalog-cache:") == true,
+    "Corrupt catalog cache is ignored and logged, not thrown");
+
+Check(PosterDecode.Width(152, 1.0) == 200 && PosterDecode.Width(152, 1.5) == 280,
+    "Poster decode size follows the drawn size, focus zoom and display scale");
+Check(PosterDecode.Width(400, 2.0) == PosterDecode.Maximum && PosterDecode.Width(50, 1.0) == PosterDecode.Minimum &&
+      PosterDecode.Width(double.NaN, 1.0) == PosterDecode.Maximum,
+    "Poster decode size is clamped and safe before layout");
+
+Console.WriteLine($"All {checks} stream, watch-history, TV-layout, catalog-rotation, and account-sync checks passed.");
 
 void Check(bool condition, string label)
 {

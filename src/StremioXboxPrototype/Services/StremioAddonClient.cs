@@ -32,7 +32,8 @@ public sealed class StremioAddonClient
         string type,
         string catalogId = "top",
         string? search = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int skip = 0)
     {
         var manifest = await GetManifestAsync(CinemetaManifest, cancellationToken);
         if (!SupportsResource(manifest, "catalog", type, catalogId))
@@ -41,10 +42,12 @@ public sealed class StremioAddonClient
         var catalog = manifest.Catalogs.FirstOrDefault(value => value.Type == type && value.Id == catalogId);
         if (!string.IsNullOrWhiteSpace(search) && catalog?.Extra.Any(value => value.Name == "search") != true)
             throw new NotSupportedException($"{manifest.Name} does not declare search support for {type}/{catalogId}.");
+        if (skip > 0 && catalog?.Extra.Any(value => value.Name == "skip") != true)
+            throw new NotSupportedException($"{manifest.Name} does not declare paging support for {type}/{catalogId}.");
 
-        var extra = string.IsNullOrWhiteSpace(search)
-            ? ""
-            : "/search=" + Uri.EscapeDataString(search.Trim());
+        var extra = !string.IsNullOrWhiteSpace(search)
+            ? "/search=" + Uri.EscapeDataString(search.Trim())
+            : skip > 0 ? "/skip=" + skip.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
         var uri = BuildResourceUri(CinemetaManifest, $"catalog/{type}/{catalogId}{extra}.json");
         var response = await GetAsync(uri, StremioJsonContext.Default.CatalogResponse, "catalog", cancellationToken);
         return response.Metas;
@@ -56,9 +59,21 @@ public sealed class StremioAddonClient
         if (!SupportsResource(manifest, "meta", type, id))
             throw new NotSupportedException($"{manifest.Name} does not declare metadata support for {type}/{id}.");
 
+        var key = type + "/" + id;
+        lock (MetaCache)
+        {
+            if (MetaCache.TryGetValue(key, out var cachedMeta)) return cachedMeta;
+        }
         var uri = BuildResourceUri(CinemetaManifest, $"meta/{type}/{Uri.EscapeDataString(id)}.json");
-        return (await GetAsync(uri, StremioJsonContext.Default.MetaResponse, "meta", cancellationToken)).Meta;
+        var meta = (await GetAsync(uri, StremioJsonContext.Default.MetaResponse, "meta", cancellationToken)).Meta;
+        if (meta is not null)
+            lock (MetaCache) MetaCache.Set(key, meta);
+        return meta;
     }
+
+    // Shared across pages: a card focused on Home has usually fetched the metadata
+    // Details needs, so opening the title reuses it instead of waiting on the network.
+    private static readonly BoundedCache<string, MetaItem> MetaCache = new(200, TimeSpan.FromMinutes(30));
 
     public async Task<IReadOnlyList<StreamItem>> GetStreamsAsync(
         AddonEndpoint addon,

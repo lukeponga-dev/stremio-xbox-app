@@ -35,28 +35,61 @@ public sealed partial class PosterCard : UserControl
         card.TitleText.Text = item?.Name ?? "";
         card.TypeText.Text = item?.Type == "series" ? "Series · Open for streams" : "Movie · Open for streams";
         card.FallbackTitle.Text = item?.Name ?? "";
-        card.FallbackTitle.Visibility = Visibility.Visible;
-        card.Artwork.Background = (Brush)Application.Current.Resources[
-            item?.WatchProgress is not null ? "PosterFallbackBrush" : "PanelBrush"];
-        if (Uri.TryCreate(item?.Poster, UriKind.Absolute, out var uri) &&
-            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
-        {
-            // Bound decoding so larger TV cards do not retain full source posters.
-            var image = new BitmapImage(uri) { DecodePixelWidth = 540 };
-            var brush = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
-            image.ImageFailed += (_, _) =>
-            {
-                if (ReferenceEquals(card.Artwork.Background, brush)) card.FallbackTitle.Visibility = Visibility.Visible;
-            };
-            card.Artwork.Background = brush;
-            card.FallbackTitle.Visibility = Visibility.Collapsed;
-        }
+        card.LoadArtwork();
         card.SetDetails(item);
         card.WatchProgressBar.Visibility = item?.WatchProgress is null ? Visibility.Collapsed : Visibility.Visible;
         card.ResumingBadge.Visibility = item?.WatchProgress is null ? Visibility.Collapsed : Visibility.Visible;
         card.WatchProgressBar.Value = item?.WatchProgress?.Percent ?? 0;
         card.SetFocused(false);
         Windows.UI.Xaml.Automation.AutomationProperties.SetName(card, item?.Name ?? "Title");
+    }
+
+    private static double? _rawPixelsPerViewPixel;
+    private bool _artworkReleased;
+
+    private void LoadArtwork()
+    {
+        _artworkReleased = false;
+        var item = Item;
+        FallbackTitle.Visibility = Visibility.Visible;
+        Artwork.Background = (Brush)Application.Current.Resources[
+            item?.WatchProgress is not null ? "PosterFallbackBrush" : "PanelBrush"];
+        if (!Uri.TryCreate(item?.Poster, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            return;
+
+        var image = new BitmapImage(uri) { DecodePixelWidth = PosterDecodeWidth() };
+        var brush = new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill };
+        image.ImageFailed += (_, _) =>
+        {
+            if (ReferenceEquals(Artwork.Background, brush)) FallbackTitle.Visibility = Visibility.Visible;
+        };
+        Artwork.Background = brush;
+        FallbackTitle.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Decode posters at the size they are actually drawn (including the focus zoom and
+    /// display scale), not a fixed 540 px, to cut decode time and memory on the console.
+    /// </summary>
+    private int PosterDecodeWidth()
+    {
+        _rawPixelsPerViewPixel ??= Windows.Graphics.Display.DisplayInformation.GetForCurrentView().RawPixelsPerViewPixel;
+        return PosterDecode.Width(PosterFrame.Width, _rawPixelsPerViewPixel.Value);
+    }
+
+    /// <summary>Drops the decoded poster when the card scrolls out of a virtualized list.</summary>
+    public void ReleaseArtwork()
+    {
+        if (_artworkReleased) return;
+        _artworkReleased = true;
+        Artwork.Background = (Brush)Application.Current.Resources["PanelBrush"];
+    }
+
+    /// <summary>Reloads artwork for a recycled card that is shown again for the same item.</summary>
+    public void EnsureArtwork()
+    {
+        if (_artworkReleased) LoadArtwork();
     }
 
     public void SetDetails(MetaItem? details)
@@ -78,6 +111,13 @@ public sealed partial class PosterCard : UserControl
         MetadataText.FontSize = featured ? 16 : 14;
         TypeText.FontSize = featured ? 15 : 13;
         UpdateCardHeight();
+        // Cards are often sized after their poster starts loading; only ever increase the
+        // decode size so a widened card stays sharp without decoding the image twice per scroll.
+        if (Artwork.Background is ImageBrush { ImageSource: BitmapImage image })
+        {
+            var needed = PosterDecodeWidth();
+            if (image.DecodePixelWidth < needed) image.DecodePixelWidth = needed;
+        }
     }
 
     private void UpdateCardHeight()
@@ -132,7 +172,8 @@ public sealed partial class PosterCard : UserControl
         {
             From = from,
             To = to,
-            Duration = new Duration(TimeSpan.FromMilliseconds(120)),
+            // Short enough to track fast D-pad scrolling without the focus ring lagging behind.
+            Duration = new Duration(TimeSpan.FromMilliseconds(80)),
             EnableDependentAnimation = false,
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };

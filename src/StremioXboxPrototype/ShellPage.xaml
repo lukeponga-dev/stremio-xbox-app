@@ -10,18 +10,18 @@
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Height" Value="54" />
             <Setter Property="FontSize" Value="19" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#65DBFF" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#7FE9F5" />
             <Setter Property="FocusVisualPrimaryThickness" Value="3" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
         </Style>
     </Page.Resources>
-    <Grid Background="#0B111A">
+    <Grid Background="#0D1222" KeyDown="ShellKeyDown">
         <Frame x:Name="ContentFrame" Margin="76,0,0,0" Navigated="ContentNavigated"
                GotFocus="ContentGotFocus" NoFocusCandidateFound="ContentFocusBoundary" />
         <Border x:Name="MenuShade" Margin="76,0,0,0" Background="#80030910"
                 Visibility="Collapsed" Tapped="DismissMenu" />
-        <Border x:Name="Rail" Width="76" HorizontalAlignment="Left" Background="#0D1825"
+        <Border x:Name="Rail" Width="76" HorizontalAlignment="Left" Background="#0D1528"
                 Padding="10,20" GotFocus="RailGotFocus" PreviewKeyDown="RailKeyDown">
             <Grid>
                 <Grid.RowDefinitions>

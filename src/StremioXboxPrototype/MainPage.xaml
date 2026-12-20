@@ -23,8 +23,8 @@
         <ItemsPanelTemplate x:Key="ContinueItemsPanel"><ItemsStackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
         <Style x:Key="ContinueWatchingItemStyle" TargetType="GridViewItem">
             <Setter Property="UseSystemFocusVisuals" Value="True" />
-            <Setter Property="FocusVisualPrimaryBrush" Value="#00AFFF" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#00AFFF" />
+            <Setter Property="FocusVisualPrimaryBrush" Value="#00B4F0" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#00B4F0" />
             <Setter Property="FocusVisualPrimaryThickness" Value="3" />
             <Setter Property="FocusVisualSecondaryThickness" Value="2" />
             <Setter Property="Padding" Value="0" />
@@ -41,7 +41,7 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="5">
                         <TextBlock Text="{x:Bind Name}" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="1" />
                         <TextBlock Text="{x:Bind WatchProgress.RemainingText}" FontSize="15" Foreground="{StaticResource MutedTextBrush}" />
-                        <ProgressBar Height="7" Minimum="0" Maximum="100" Value="{x:Bind WatchProgress.Percent}" Foreground="#00AFFF" Background="#667080" />
+                        <ProgressBar Height="7" Minimum="0" Maximum="100" Value="{x:Bind WatchProgress.Percent}" Foreground="#00B4F0" Background="#667080" />
                         <TextBlock Text="Resume watching" FontSize="14" Foreground="{StaticResource AccentTextBrush}" />
                     </StackPanel>
                 </Grid>
@@ -62,7 +62,7 @@
             <Setter Property="Foreground" Value="#F4F7FB" />
             <Setter Property="UseSystemFocusVisuals" Value="True" />
             <Setter Property="FocusVisualPrimaryBrush" Value="White" />
-            <Setter Property="FocusVisualSecondaryBrush" Value="#00AFFF" />
+            <Setter Property="FocusVisualSecondaryBrush" Value="#00B4F0" />
             <Setter Property="FocusVisualPrimaryThickness" Value="4" />
             <Setter Property="FocusVisualSecondaryThickness" Value="3" />
         </Style>
@@ -125,15 +125,15 @@
                                         <Rectangle>
                                             <Rectangle.Fill>
                                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                                    <GradientStop Color="#F5070B10" Offset="0" />
-                                                    <GradientStop Color="#DC070B10" Offset="0.42" />
-                                                    <GradientStop Color="#38070B10" Offset="0.72" />
-                                                    <GradientStop Color="#08070B10" Offset="1" />
+                                                    <GradientStop Color="#F5080A12" Offset="0" />
+                                                    <GradientStop Color="#DC080A12" Offset="0.42" />
+                                                    <GradientStop Color="#38080A12" Offset="0.72" />
+                                                    <GradientStop Color="#08080A12" Offset="1" />
                                                 </LinearGradientBrush>
                                             </Rectangle.Fill>
                                         </Rectangle>
                                         <StackPanel Margin="32,12,24,12" HorizontalAlignment="Left" VerticalAlignment="Center" MaxWidth="560" Spacing="6">
-                                            <TextBlock Text="FEATURED" FontSize="16" CharacterSpacing="180" Foreground="#65DBFF" FontWeight="SemiBold" />
+                                            <TextBlock Text="FEATURED" FontSize="16" CharacterSpacing="180" Foreground="#7FE9F5" FontWeight="SemiBold" />
                                             <TextBlock x:Name="FeaturedTitleText" Text="Discover something great to watch today" FontFamily="{StaticResource HeadingFont}" FontSize="38" FontWeight="Bold" Foreground="#F5F8FC" TextWrapping="Wrap" MaxLines="2" />
                                             <TextBlock x:Name="FeaturedMetadataText" MaxLines="1" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Text="Movies and series" FontSize="17" Foreground="#D0DDED" TextWrapping="Wrap" />
                                             <TextBlock x:Name="FeaturedDescriptionText" TextTrimming="CharacterEllipsis" Text="Your next favourite is waiting." FontSize="17" Foreground="#D0DDED" TextWrapping="Wrap" MaxLines="2" />
@@ -202,11 +202,9 @@
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
-                        <StackPanel x:Name="HomeUnavailablePanel" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="18" MaxWidth="660">
-                            <TextBlock x:Name="HomeStateTitle" Text="We couldn't load your movies and series" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock x:Name="HomeStateText" Text="Check your internet connection, then try again." FontSize="18" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" />
-                            <Button Content="Try again" Style="{StaticResource PrimaryButtonStyle}" Click="RetryHome" />
-                        </StackPanel>
+                        <controls:StatusPanel x:Name="HomeUnavailablePanel" Visibility="Collapsed"
+                                              VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              ActionClick="RetryHome" />
                     </Grid>
                 </Grid>
                 <Grid x:Name="DiscoverPanel" Visibility="Collapsed">
@@ -401,7 +399,7 @@
                                                         VerticalAlignment="Center">
                                                     <Grid>
                                                         <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE7FC;"
-                                                                  FontSize="26" Foreground="#8CCFFF"
+                                                                  FontSize="26" Foreground="#7FE9F5"
                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         <Image Source="{x:Bind LogoSource}" Stretch="Uniform" Margin="6" />
                                                     </Grid>
@@ -509,8 +507,6 @@
                                            FontSize="18" TextWrapping="Wrap" Foreground="{StaticResource MutedTextBrush}" />
                                 <TextBox x:Name="StreamingServiceUrlBox" Header="Streaming service URL"
                                          PlaceholderText="https://your-service.example/" />
-                                <PasswordBox x:Name="SignedPlaybackCodeBox" Header="Beta access code (optional)"
-                                             PlaceholderText="Leave blank for an ordinary Stremio server" />
                                 <StackPanel Orientation="Horizontal" Spacing="14">
                                     <Button x:Name="ConnectServerButton" Content="Connect and save" Style="{StaticResource PrimaryButtonStyle}"
                                             Width="230" Click="SaveStreamingService" />
@@ -604,7 +600,7 @@
                     </ListView>
                 </Grid>
             </Grid>
-            <Border Grid.Row="2" Background="#E60A1119" BorderBrush="#263648" BorderThickness="0,1,0,0" Padding="0,10,0,4" Margin="0,6,0,0">
+            <Border Grid.Row="2" Background="#E60A1119" BorderBrush="#25344F" BorderThickness="0,1,0,0" Padding="0,10,0,4" Margin="0,6,0,0">
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
                     <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
@@ -623,6 +619,10 @@
                         <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                             <Border Width="30" Height="30" CornerRadius="15" BorderBrush="#258CFF" BorderThickness="2"><TextBlock Text="X" Foreground="#258CFF" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                             <TextBlock Text="Menu" FontSize="18" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                            <Border Height="30" Padding="8,0" CornerRadius="8" BorderBrush="#7FE9F5" BorderThickness="2"><TextBlock Text="LB  RB" Foreground="#7FE9F5" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" /></Border>
+                            <TextBlock Text="Switch tab" FontSize="18" VerticalAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
                     </Viewbox>

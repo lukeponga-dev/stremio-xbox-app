@@ -2,37 +2,38 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
         <FontFamily x:Key="HeadingFont">ms-appx:///Assets/Fonts/Sora.ttf#Sora</FontFamily>
         <FontFamily x:Key="BodyFont">ms-appx:///Assets/Fonts/Inter.ttf#Inter</FontFamily>
-        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#070B10" />
-        <SolidColorBrush x:Key="SidebarBrush" Color="#0A1018" />
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#080A12" />
+        <SolidColorBrush x:Key="SidebarBrush" Color="#0B0E1A" />
         <LinearGradientBrush x:Key="HomeSurfaceBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#070B10" Offset="0" />
-            <GradientStop Color="#070B10" Offset="0.42" />
-            <GradientStop Color="#0B111A" Offset="0.72" />
-            <GradientStop Color="#070B10" Offset="1" />
+            <GradientStop Color="#080A12" Offset="0" />
+            <GradientStop Color="#080A12" Offset="0.42" />
+            <GradientStop Color="#0D1222" Offset="0.72" />
+            <GradientStop Color="#080A12" Offset="1" />
         </LinearGradientBrush>
         <LinearGradientBrush x:Key="PosterFallbackBrush" StartPoint="0,0" EndPoint="1,1">
             <GradientStop Color="#182535" Offset="0" />
             <GradientStop Color="#243447" Offset="0.46" />
             <GradientStop Color="#304257" Offset="1" />
         </LinearGradientBrush>
-        <SolidColorBrush x:Key="PanelBrush" Color="#111A25" />
-        <SolidColorBrush x:Key="PanelHoverBrush" Color="#1A2735" />
-        <SolidColorBrush x:Key="ElevatedPanelBrush" Color="#111A25" />
-        <SolidColorBrush x:Key="SearchBarBrush" Color="#111A25" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#00AFFF" />
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="#3300AFFF" />
+        <SolidColorBrush x:Key="PanelBrush" Color="#121A2B" />
+        <SolidColorBrush x:Key="PanelHoverBrush" Color="#1A2640" />
+        <SolidColorBrush x:Key="ElevatedPanelBrush" Color="#121A2B" />
+        <SolidColorBrush x:Key="SearchBarBrush" Color="#121A2B" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#00B4F0" />
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#3300B4F0" />
         <SolidColorBrush x:Key="AccentTextBrush" Color="#B8C7D9" />
         <SolidColorBrush x:Key="MutedTextBrush" Color="#B8C7D9" />
-        <SolidColorBrush x:Key="SubtleBorderBrush" Color="#263648" />
-        <SolidColorBrush x:Key="SecondaryBrush" Color="#7BD8FF" />
-        <SolidColorBrush x:Key="LiveBrush" Color="#FF3EDB" />
-        <SolidColorBrush x:Key="GlassBrush" Color="#D90B111A" />
+        <SolidColorBrush x:Key="SubtleBorderBrush" Color="#25344F" />
+        <SolidColorBrush x:Key="SecondaryBrush" Color="#5CE6F5" />
+        <SolidColorBrush x:Key="LiveBrush" Color="#19F0E6" />
+        <SolidColorBrush x:Key="GlassBrush" Color="#D90D1222" />
         <LinearGradientBrush x:Key="FocusBloomBrush" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#00AFFF" Offset="0" />
-            <GradientStop Color="#008DDB" Offset="1" />
+            <!-- Xstremio logo gradient: cyan to blue. -->
+            <GradientStop Color="#00E5F0" Offset="0" />
+            <GradientStop Color="#0066F0" Offset="1" />
         </LinearGradientBrush>
-        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#00AFFF" />
+        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#00B4F0" />
         <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
-        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#005A91" />
-        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#00AFFF" />
+        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0050B4" />
+        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#00B4F0" />
 </ResourceDictionary>

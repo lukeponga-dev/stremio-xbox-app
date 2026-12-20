@@ -41,7 +41,7 @@
 		<!-- UWP Hot Reload isn't supported reliably with AppContainer -->
 		<SupportsHotReload>false</SupportsHotReload>
 
-		<GenerateAppInstallerFile>False</GenerateAppInstallerFile>
+		<GenerateAppInstallerFile>True</GenerateAppInstallerFile>
 		<AppxPackageSigningEnabled>True</AppxPackageSigningEnabled>
 
 		<PackageCertificateThumbprint>00A063686E2514451534474D3706185794531226</PackageCertificateThumbprint>
@@ -84,6 +84,5 @@
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
   <!-- Override the erroneous upload resource signer only for the affected SDK. -->
-  <Import Project="MsixUploadSigning.targets"
-          Condition="'$(MicrosoftWindowsSDKBuildToolsMSIXPackageVersion)' == '1.7.20250806.1'" />
+  <Import Project="MsixUploadSigning.targets" Condition="'$(MicrosoftWindowsSDKBuildToolsMSIXPackageVersion)' == '1.7.20250806.1'" />
 </Project>

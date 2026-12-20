@@ -16,7 +16,7 @@
         <Button x:Name="BackSourcesButton" Content="Back to sources" Click="BackToSources" HorizontalAlignment="Left" VerticalAlignment="Top"
                 Margin="48,16" AutomationProperties.Name="Back to sources" />
 
-        <Border x:Name="StatusOverlay" Background="{StaticResource GlassBrush}" BorderBrush="#2600AFFF"
+        <Border x:Name="StatusOverlay" Background="{StaticResource GlassBrush}" BorderBrush="#2600B4F0"
                 BorderThickness="1" CornerRadius="16" Padding="24"
                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="48,80,48,32" MaxWidth="760">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
@@ -44,7 +44,7 @@
                        FontWeight="SemiBold" Foreground="{StaticResource MutedTextBrush}" />
         </Border>
 
-        <Border x:Name="PlaybackControls" Background="#E6101724" BorderBrush="#6600AFFF"
+        <Border x:Name="PlaybackControls" Background="#E6101724" BorderBrush="#6600B4F0"
                 BorderThickness="1" CornerRadius="18" Padding="28,20" Margin="48,32"
                 HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Visibility="Collapsed">
             <StackPanel Spacing="14">
@@ -89,7 +89,7 @@
                 </StackPanel>
             </StackPanel>
         </Border>
-        <Border x:Name="PlaybackOptionsPanel" Background="#F0101724" BorderBrush="#9900AFFF"
+        <Border x:Name="PlaybackOptionsPanel" Background="#F0101724" BorderBrush="#9900B4F0"
                 BorderThickness="2" CornerRadius="18" Padding="24" Margin="48"
                 Width="520" MaxHeight="820" HorizontalAlignment="Right" VerticalAlignment="Center"
                 Visibility="Collapsed">
