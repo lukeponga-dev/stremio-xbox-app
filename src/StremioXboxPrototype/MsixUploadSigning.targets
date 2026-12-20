@@ -1,0 +1,54 @@
+<Project>
+  <!-- Microsoft.Windows.SDK.BuildTools.MSIX 1.7.20250806.1, _CreateUploadResourcePackages.
+       Keep the SDK batching, pack and signing options. Use the registered signer
+       used for the identical non-upload resource packages. Remove on SDK upgrade. -->
+  <Target Name="_CreateUploadResourcePackages"
+        Inputs="@(_AppxUploadBundleResourceFileMaps)"
+        Outputs="%(ResourcePack)"
+        Condition="'$(AppxBundleResourcePacksProducingPlatform)' == '$(PackageArchitecture)' and
+                     '$(BuildAppxUploadPackageForUap)' == 'true' and
+                     '$(UseAppxLayout)' != 'true'"
+        DependsOnTargets="_FindAppxContentGroupMap">
+
+    <WinAppSdkMakeAppxPack MakeAppxExeFullPath="$(MakeAppxExeFullPath)"
+                  AppxContentGroupMap="$(AppxContentGroupMapFullPath)"
+                  AppxStreamableMainPackage="$(AppxStreamableMainPackage)"
+                  AppxStreamableResourcePackages="$(AppxStreamableResourcePackages)"
+                  ResourcePack="true"
+                  Parameters="$(CreateResourcePackageMakeAppxParameters)"
+                  HashAlgorithmId="$(AppxHashAlgorithmId)"
+                  ValidateResourcesReferencedByManifest="false"
+                  AppxManifest="@(AppxUploadManifestForBundle)"
+                  FileMap="%(_AppxUploadBundleResourceFileMaps.Identity)"
+                  Output="%(_AppxUploadBundleResourceFileMaps.ResourcePack)"
+                  VsTelemetrySession="$(VsTelemetrySession)"
+                  IsUploadPackageOrComponent="true"
+                      />
+
+    <WinAppSdkSignAppxPackage Condition="'$(AppxPackageSigningEnabled)' == 'true'"
+                     AppxPackageToSign="%(_AppxUploadBundleResourceFileMaps.ResourcePack)"
+                     CertificateThumbprint="$(PackageCertificateThumbprint)"
+                     CertificateFile="$(PackageCertificateKeyFile)"
+                     CertificatePassword="$(PackageCertificatePassword)"
+                     HashAlgorithmId="$(AppxHashAlgorithmId)"
+                     EnableSigningChecks="$(EnableSigningChecks)"
+                     SignAppxPackageExeFullPath="$(SignAppxPackageExeFullPath)"
+                     TempCertificateFilePath="$(TempCertificateFilePath)"
+                     VsTelemetrySession="$(VsTelemetrySession)"
+                     SigningTimestampServerUrl="$(AppxPackageSigningTimestampServerUrl)"
+                     SigningTimestampDigestAlgorithm="$(AppxPackageSigningTimestampDigestAlgorithm)"
+                     AzureCodeSigningEnabled="$(AzureCodeSigningEnabled)"
+                     AzureCodeSigningDlibFilePath="$(AzureCodeSigningDlibFilePath)"
+                     AzureCodeSigningEndpoint="$(AzureCodeSigningEndpoint)"
+                     AzureCodeSigningAccountName="$(AzureCodeSigningAccountName)"
+                     AzureCodeSigningCertificateProfileName="$(AzureCodeSigningCertificateProfileName)"
+                     AzureKeyVaultEnabled="$(AzureKeyVaultEnabled)"
+                     AzureKeyVaultDlibFilePath="$(AzureKeyVaultDlibFilePath)"
+                     AzureKeyVaultUrl="$(AzureKeyVaultUrl)"
+                     AzureKeyVaultCertificateId="$(AzureKeyVaultCertificateId)"/>
+
+    <Message Importance="high" Condition="'$(AppxPackageSigningEnabled)' == 'true'" Text="$(MSBuildProjectName) -> %(_AppxUploadBundleResourceFileMaps.ResourcePack)" />
+    <Message Importance="high" Condition="'$(AppxPackageSigningEnabled)' != 'true'" Text="$(MSBuildProjectName) -> %(_AppxUploadBundleResourceFileMaps.ResourcePack) (unsigned)" />
+
+  </Target>
+</Project>

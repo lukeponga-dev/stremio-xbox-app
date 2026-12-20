@@ -16,3 +16,9 @@ AppPackages/
 SigningTemp/
 .signing-temp/
 *.user
+gateway/config.local.json
+gateway/*.local.json
+gateway/*.local.log
+gateway/*.local.txt
+gateway/.env
+

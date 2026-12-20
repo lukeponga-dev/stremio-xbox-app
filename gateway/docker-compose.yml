@@ -1,0 +1,22 @@
+services:
+  signed-playback-gateway:
+    build: .
+    container_name: kiwi-signed-playback-gateway
+    restart: unless-stopped
+    # Keep bound to loopback unless intentionally fronted by Caddy/Tailscale HTTPS.
+    ports:
+      - "127.0.0.1:18470:18470"
+    environment:
+      GATEWAY_HOST: "0.0.0.0"
+      GATEWAY_PORT: "18470"
+      STREMIO_UPSTREAM_URL: "${STREMIO_UPSTREAM_URL:-http://host.docker.internal:11470}"
+      GATEWAY_TICKET_TTL: "${GATEWAY_TICKET_TTL:-1800}"
+      GATEWAY_SIGNING_KEY: "${GATEWAY_SIGNING_KEY:-}"
+      GATEWAY_ALLOW_ALL: "${GATEWAY_ALLOW_ALL:-0}"
+      GATEWAY_MAX_CONCURRENT: "${GATEWAY_MAX_CONCURRENT:-8}"
+      GATEWAY_MAX_CONCURRENT_PER_TESTER: "${GATEWAY_MAX_CONCURRENT_PER_TESTER:-4}"
+    volumes:
+      # Mount your git-ignored config.local.json containing hashed tester credentials and media allowlist.
+      - ./config.local.json:/app/config.local.json:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

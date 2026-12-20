@@ -30,7 +30,7 @@
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="18" Margin="12,0,0,20">
                     <Image Width="36" Height="36" Margin="-3,0" Source="ms-appx:///Assets/Brand/Square44x44Logo.png" />
-                    <TextBlock x:Name="MenuTitle" Visibility="Collapsed" Text="OpenStream TV" Foreground="White" FontSize="18" FontWeight="Bold" />
+                    <TextBlock x:Name="MenuTitle" Visibility="Collapsed" Text="Xstremio" Foreground="White" FontSize="18" FontWeight="Bold" />
                 </StackPanel>
                 <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Hidden" IsTabStop="False">
                     <StackPanel x:Name="Destinations" Spacing="8">

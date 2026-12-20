@@ -1,0 +1,15 @@
+{
+  "name": "kiwi-cloud-signed-playback-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Signed playback beta gateway for Kiwi Cloud / OpenStream TV, compatible with SignedPlaybackClient.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test server.test.mjs",
+    "manage": "node manage.mjs"
+  }
+}

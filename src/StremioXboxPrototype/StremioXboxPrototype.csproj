@@ -1,4 +1,5 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
 
 	<!-- Purpose: Defines the UWP/MSIX build, NativeAOT, platform, package, and deployment settings. -->
 
@@ -81,4 +82,8 @@
 		</EmbeddedResource>
 	</ItemGroup>
 
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <!-- Override the erroneous upload resource signer only for the affected SDK. -->
+  <Import Project="MsixUploadSigning.targets"
+          Condition="'$(MicrosoftWindowsSDKBuildToolsMSIXPackageVersion)' == '1.7.20250806.1'" />
 </Project>

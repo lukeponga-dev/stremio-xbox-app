@@ -1317,7 +1317,7 @@ public sealed partial class MainPage : Page
         var cards = new List<AddonCardView>
         {
             new("Cinemeta", "Built-in", "Movies & Series",
-                "Movie and series catalogue available in OpenStream TV.", StremioAddonClient.CinemetaManifest.AbsoluteUri, false,
+                "Movie and series catalogue available in Xstremio.", StremioAddonClient.CinemetaManifest.AbsoluteUri, false,
                 GetAddonLogoUri(StremioAddonClient.CinemetaManifest))
         };
         foreach (var addon in PrototypeSettings.GetStreamAddons())

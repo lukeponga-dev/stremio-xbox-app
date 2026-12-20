@@ -8,7 +8,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $assets = Join-Path $root 'src/StremioXboxPrototype/Assets'
 $store = Join-Path $root 'store-assets'
 $iconPath = Join-Path $assets 'Brand/LargeTile.scale-100.png'
-$wordmark = 'OpenStream TV'
+$wordmark = 'Xstremio'
 
 # Render the mark directly at each package size. Its paths use SVG/WPF shared geometry syntax.
 function Write-PackageIcons {

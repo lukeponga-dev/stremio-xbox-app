@@ -5,9 +5,9 @@
     xmlns:models="using:StremioXboxPrototype.Models"
     RequestedTheme="Dark">
     <Page.Resources>
-        <SolidColorBrush x:Key="OpenStreamAccentBrush" Color="#00A8E8" />
-        <SolidColorBrush x:Key="OpenStreamActiveBrush" Color="#0D9488" />
-        <SolidColorBrush x:Key="OpenStreamPanelBrush" Color="#E6101722" />
+        <SolidColorBrush x:Key="XstremioAccentBrush" Color="#00A8E8" />
+        <SolidColorBrush x:Key="XstremioActiveBrush" Color="#0D9488" />
+        <SolidColorBrush x:Key="XstremioPanelBrush" Color="#E6101722" />
         <Style x:Key="SeasonPillItemStyle" TargetType="ListViewItem">
             <Setter Property="Foreground" Value="White" />
             <Setter Property="Background" Value="#D91B2734" />
@@ -36,7 +36,7 @@
             <Setter Property="FocusVisualPrimaryBrush" Value="#00A8E8" />
             <Setter Property="FocusVisualPrimaryThickness" Value="3" />
         </Style>
-        <Style x:Key="OpenStreamActionButtonStyle" TargetType="Button" BasedOn="{StaticResource TvButtonStyle}">
+        <Style x:Key="XstremioActionButtonStyle" TargetType="Button" BasedOn="{StaticResource TvButtonStyle}">
             <Setter Property="MinHeight" Value="54" />
             <Setter Property="MinWidth" Value="190" />
             <Setter Property="FontSize" Value="19" />
@@ -76,14 +76,14 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE8B7;" FontSize="25" Foreground="#00A8E8" />
-                    <TextBlock Text="OpenStream TV" Foreground="White" FontSize="23"
+                    <TextBlock Text="Xstremio" Foreground="White" FontSize="23"
                                FontWeight="Bold" VerticalAlignment="Center" />
                 </StackPanel>
                 <TextBlock x:Name="BreadcrumbText" Grid.Column="1" Text="Discover  &gt;  Details"
                            Foreground="White" Opacity="0.78" FontSize="16"
                            VerticalAlignment="Center" HorizontalAlignment="Center" />
                 <Button x:Name="BackButton" Grid.Column="2" Content="Back" MinWidth="104"
-                        Style="{StaticResource OpenStreamActionButtonStyle}" Click="GoBack"
+                        Style="{StaticResource XstremioActionButtonStyle}" Click="GoBack"
                         VerticalAlignment="Center" />
             </Grid>
 
@@ -108,7 +108,7 @@
                                 MinWidth="220" MinHeight="54" FontSize="20"
                                 FontWeight="Bold" Click="PlayFirstStream" />
                         <Button x:Name="LibraryButton" Content="Add to Library"
-                                Style="{StaticResource OpenStreamActionButtonStyle}"
+                                Style="{StaticResource XstremioActionButtonStyle}"
                                 Click="ToggleLibrary" />
                     </StackPanel>
                 </StackPanel>

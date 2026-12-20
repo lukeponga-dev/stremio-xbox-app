@@ -1,6 +1,6 @@
-# OpenStream TV
+# Xstremio
 
-OpenStream TV is a C# UWP/XAML engineering prototype for a controller-first Stremio experience on Xbox One and Xbox Series X|S. It is not yet a production Stremio client.
+Xstremio is a C# UWP/XAML engineering prototype for a controller-first Stremio experience on Xbox One and Xbox Series X|S. It is not yet a production Stremio client.
 
 ## Project documentation
 
@@ -95,8 +95,8 @@ The project is x64-only because current Xbox UWP development and submission no l
 
 Open `StremioXboxPrototype.sln`, select `x64` and `Local Machine`, then run without the debugger for representative memory measurements. Debugger-attached runs do not enforce Xbox's normal app memory limit.
 
-The solution includes separate `OpenStream TV (Local Machine)` and
-`OpenStream TV (Xbox)` launch profiles. If local deployment reports a signing
+The solution includes separate `Xstremio (Local Machine)` and
+`Xstremio (Xbox)` launch profiles. If local deployment reports a signing
 certificate error, create and trust a current-user development certificate with:
 
 ```powershell

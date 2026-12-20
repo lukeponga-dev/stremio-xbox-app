@@ -1,0 +1,22 @@
+{
+  "host": "127.0.0.1",
+  "port": 18470,
+  "upstreamUrl": "http://127.0.0.1:11470",
+  "ticketTtlSeconds": 1800,
+  "prewarmTorrent": true,
+  "allowAllMedia": false,
+  "maxConcurrentStreams": 8,
+  "maxConcurrentPerTester": 4,
+  "maxRangeBytes": 0,
+  "upstreamHeadersTimeoutMs": 45000,
+  "upstreamIdleTimeoutMs": 30000,
+  "media": [
+    {
+      "id": "demo",
+      "title": "Big Buck Bunny (CC BY 3.0 sample)",
+      "infoHash": "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c",
+      "fileIndex": 1
+    }
+  ],
+  "testers": {}
+}
