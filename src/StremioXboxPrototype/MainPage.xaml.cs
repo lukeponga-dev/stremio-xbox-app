@@ -126,10 +126,10 @@ public sealed partial class MainPage : Page
         // the first screen wait for a sleeping hosted server.
         _ = LoadHomeAsync();
         _ = CheckSavedServerAsync();
-        var cachedProfile = PrototypeSettings.GetProfileCache();
         _isSyncing = true;
         try
         {
+            var cachedProfile = PrototypeSettings.GetProfileCache();
             var session = await _accountClient.RestoreSessionAsync();
             if (session is not null)
             {
@@ -953,12 +953,15 @@ public sealed partial class MainPage : Page
                 return;
             }
             if (_isSyncing || accountId != PrototypeSettings.ActiveAccountId) return;
-            foreach (var addon in accepted) PrototypeSettings.ClearRemovedAddon(addon.ManifestUri.AbsoluteUri);
             var existing = PrototypeSettings.GetStreamAddons();
+            // Validate the removal queue before editing, and keep pending removals
+            // intact until the replacement collection has been saved successfully.
+            PrototypeSettings.GetRemovedAddonUrls();
             var combined = existing.Concat(accepted)
                 .GroupBy(addon => addon.ManifestUri.AbsoluteUri, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.First()).ToList();
             PrototypeSettings.SetStreamAddons(combined);
+            foreach (var addon in accepted) PrototypeSettings.ClearRemovedAddon(addon.ManifestUri.AbsoluteUri);
             AddonUrlsBox.Text = "";
             AddonSaveStatus.Text = $"Saved {accepted.Count}: {string.Join(", ", accepted.Select(addon => addon.Name))}.";
             UpdateAddonSummary();
@@ -966,6 +969,11 @@ public sealed partial class MainPage : Page
             DiagnosticsService.Current.Info("settings", $"Validated and saved {accepted.Count} stream add-ons");
         }
         catch (OperationCanceledException) { }
+        catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception))
+        {
+            AddonSaveStatus.Text = "Could not finish saving add-ons. Check local storage and try again.";
+            DiagnosticsService.Current.Warn("account-storage", $"Could not save add-ons ({exception.GetType().Name}).");
+        }
         finally
         {
             if (ReferenceEquals(_request, request)) EndRequest();
@@ -1288,22 +1296,30 @@ public sealed partial class MainPage : Page
         };
         if (await confirmation.ShowAsync() != ContentDialogResult.Primary || _isSyncing) return;
         _isSyncing = true;
-        var session = _accountClient.TryGetSession();
-        if (session is not null)
+        try
         {
-            try { await _accountClient.LogoutAsync(session.AuthKey); }
-            catch (Exception exception) { DiagnosticsService.Current.Warn("account", "Remote logout failed: " + exception.Message); }
+            var session = _accountClient.TryGetSession();
+            if (session is not null)
+            {
+                try { await _accountClient.LogoutAsync(session.AuthKey); }
+                catch (Exception exception) { DiagnosticsService.Current.Warn("account", "Remote logout failed: " + exception.Message); }
+            }
+            AccountPasswordBox.Password = "";
+            PrototypeSettings.ActiveAccountId = null;
+            PrototypeSettings.ClearProfileCache();
+            UpdateAccountNavigation(false);
+            RefreshAccountCollections();
+            SetAccountStatus("Signed out.", AccountStatus.Neutral);
+            Shell?.SelectSection("Home");
+            ShowPanel(HomePanel, "Home", "Pick up where you left off or find your next favourite");
+            if (MovieGrid.Items.Count + SeriesGrid.Items.Count == 0) await LoadHomeAsync();
         }
-        AccountPasswordBox.Password = "";
-        PrototypeSettings.ActiveAccountId = null;
-        PrototypeSettings.ClearProfileCache();
-        RefreshAccountCollections();
-        _isSyncing = false;
-        UpdateAccountNavigation(false);
-        SetAccountStatus("Signed out.", AccountStatus.Neutral);
-        Shell?.SelectSection("Home");
-        ShowPanel(HomePanel, "Home", "Pick up where you left off or find your next favourite");
-        if (MovieGrid.Items.Count + SeriesGrid.Items.Count == 0) await LoadHomeAsync();
+        catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception))
+        {
+            SetAccountStatus("Could not finish sign-out. Check local storage and try again.", AccountStatus.Error);
+            DiagnosticsService.Current.Warn("account-storage", $"Sign-out cleanup failed ({exception.GetType().Name}).");
+        }
+        finally { _isSyncing = false; }
     }
 
     private async void ShowHome(object sender, RoutedEventArgs e)
@@ -1406,7 +1422,13 @@ public sealed partial class MainPage : Page
 
     private void UpdateAddonSummary()
     {
-        var addons = PrototypeSettings.GetStreamAddons();
+        if (!PrototypeSettings.TryGetStreamAddons(out var addons))
+        {
+            AddonCountText.Text = "Providers unavailable";
+            AddonSummaryText.Text = "Saved add-ons could not be read. Check local storage and try again.";
+            AddonCards.ItemsSource = null;
+            return;
+        }
         var installedCount = addons.Count + 1; // Include the built-in Cinemeta catalogue.
         AddonCountText.Text = $"{installedCount} Provider{(installedCount == 1 ? "" : "s")} Installed";
         if (AddonsPanel.Visibility == Visibility.Visible) RenderAddonCards();
@@ -1421,7 +1443,17 @@ public sealed partial class MainPage : Page
                 "Movie and series catalogue available in Xstremio.", StremioAddonClient.CinemetaManifest.AbsoluteUri, false,
                 GetAddonLogoUri(StremioAddonClient.CinemetaManifest))
         };
-        foreach (var addon in PrototypeSettings.GetStreamAddons())
+        // Keep the built-in catalogue visible, but do not present a failed read as an empty account.
+        if (!PrototypeSettings.TryGetStreamAddons(out var addons))
+        {
+            AddonCountText.Text = "Providers unavailable";
+            AddonSummaryText.Text = "Saved add-ons could not be read. Check local storage and try again.";
+            AddonCards.ItemsSource = cards;
+            AddonEmptyDetail.Visibility = Visibility.Collapsed;
+            UpdateAddonGridLayout(AddonCards.ActualWidth);
+            return;
+        }
+        foreach (var addon in addons)
         {
             if (string.Equals(addon.ManifestUri.AbsoluteUri, StremioAddonClient.CinemetaManifest.AbsoluteUri,
                     StringComparison.OrdinalIgnoreCase)) continue;
@@ -1522,10 +1554,11 @@ public sealed partial class MainPage : Page
     private async Task LoadAddonMetadataAsync()
     {
         _addonMetadataRequest?.Cancel();
+        if (!PrototypeSettings.TryGetStreamAddons(out var savedAddons)) return;
         var request = new CancellationTokenSource();
         _addonMetadataRequest = request;
         var addons = new[] { new AddonEndpoint("Cinemeta", StremioAddonClient.CinemetaManifest) }
-            .Concat(PrototypeSettings.GetStreamAddons()).ToList();
+            .Concat(savedAddons).ToList();
         foreach (var addon in addons)
         {
             if (request.IsCancellationRequested || AddonsPanel.Visibility != Visibility.Visible) break;
@@ -1618,13 +1651,29 @@ public sealed partial class MainPage : Page
         };
         if (await confirmation.ShowAsync() != ContentDialogResult.Primary || _isSyncing || accountId != PrototypeSettings.ActiveAccountId) return;
 
-        PrototypeSettings.MarkAddonRemoved(addon.ManifestUrl);
-        PrototypeSettings.SetStreamAddons(PrototypeSettings.GetStreamAddons()
-            .Where(item => !string.Equals(item.ManifestUri.AbsoluteUri, addon.ManifestUrl, StringComparison.OrdinalIgnoreCase)));
-        _addonMetadata.Remove(addon.ManifestUrl);
-        UpdateAddonSummary();
-        AddonSummaryText.Text = $"Removed {addon.Name}.";
-        AddonCards.Focus(FocusState.Programmatic);
+        if (TryRemoveSavedAddon(addon)) AddonCards.Focus(FocusState.Programmatic);
+    }
+
+    private bool TryRemoveSavedAddon(AddonCardView addon)
+    {
+        try
+        {
+            // Read first so an unreadable collection cannot trigger a queued remote removal.
+            var remaining = PrototypeSettings.GetStreamAddons()
+                .Where(item => !string.Equals(item.ManifestUri.AbsoluteUri, addon.ManifestUrl, StringComparison.OrdinalIgnoreCase)).ToList();
+            PrototypeSettings.MarkAddonRemoved(addon.ManifestUrl);
+            PrototypeSettings.SetStreamAddons(remaining);
+            _addonMetadata.Remove(addon.ManifestUrl);
+            UpdateAddonSummary();
+            AddonSummaryText.Text = $"Removed {addon.Name}.";
+            return true;
+        }
+        catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception))
+        {
+            AddonSummaryText.Text = "Could not finish removing the add-on. Check local storage and try again.";
+            DiagnosticsService.Current.Warn("account-storage", $"Could not remove add-on ({exception.GetType().Name}).");
+            return false;
+        }
     }
 
     private async void AddonTileClicked(object sender, ItemClickEventArgs e)
@@ -1654,12 +1703,7 @@ public sealed partial class MainPage : Page
                 CloseButtonText = "Cancel"
             };
             if (await confirmation.ShowAsync() != ContentDialogResult.Primary || _isSyncing || accountId != PrototypeSettings.ActiveAccountId) return;
-            PrototypeSettings.MarkAddonRemoved(addon.ManifestUrl);
-            PrototypeSettings.SetStreamAddons(PrototypeSettings.GetStreamAddons()
-                .Where(item => !string.Equals(item.ManifestUri.AbsoluteUri, addon.ManifestUrl, StringComparison.OrdinalIgnoreCase)));
-            _addonMetadata.Remove(addon.ManifestUrl);
-            UpdateAddonSummary();
-            AddonSummaryText.Text = $"Removed {addon.Name}.";
+            TryRemoveSavedAddon(addon);
         }
     }
 

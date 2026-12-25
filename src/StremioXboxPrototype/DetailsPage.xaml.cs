@@ -702,9 +702,20 @@ public sealed partial class DetailsPage : Page
         }
 
         DiagnosticsService.Current.Info("streams", $"Loading {_item.Type} streams for exact video ID {videoId}");
-        var addons = PrototypeSettings.GetStreamAddons();
         _request?.Cancel();
         StreamList.ItemsSource = null;
+
+        // A storage failure is not the same as having no installed providers.
+        if (!PrototypeSettings.TryGetStreamAddons(out var addons))
+        {
+            BusyIndicator.IsActive = false;
+            LoadStreamsButton.IsEnabled = true;
+            SetSkeletonVisible(false);
+            StreamStatusText.Text = "Saved stream providers could not be read.";
+            ShowStreamsEmpty("\uEA86", "Stream providers unavailable",
+                "Check local storage and try again, or open Add-ons.", "Open Add-ons", EmptyStateAction.OpenAddons);
+            return false;
+        }
 
         if (addons.Count == 0)
         {

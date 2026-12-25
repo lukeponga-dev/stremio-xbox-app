@@ -15,6 +15,7 @@
     <Compile Include="../../src/StremioXboxPrototype/Models/StremioJsonContext.cs" Link="StremioJsonContext.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/PrototypeSettings.cs" Link="PrototypeSettings.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/AccountLibrarySync.cs" Link="AccountLibrarySync.cs" />
+    <Compile Include="../../src/StremioXboxPrototype/Services/AccountAddonSync.cs" Link="AccountAddonSync.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/TvLayout.cs" Link="TvLayout.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/WeeklyRotation.cs" Link="WeeklyRotation.cs" />
     <Compile Include="../../src/StremioXboxPrototype/Services/StreamQuality.cs" Link="StreamQuality.cs" />

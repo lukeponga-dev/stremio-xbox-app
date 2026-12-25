@@ -62,31 +62,86 @@ public static class PrototypeSettings
     private const string ProfileEmailKey = "ProfileEmail";
     private const string ProfileIdKey = "ProfileId";
     private const string ProfileAvatarKey = "ProfileAvatar";
+    private const string ProfileAvatarValidKey = "ProfileAvatarValid";
     private const string ProfileAddonCountKey = "ProfileAddonCount";
+    private static readonly object LargeSettingLock = new();
 
     public static AccountProfileCache? GetProfileCache()
     {
-        var email = ApplicationData.Current.LocalSettings.Values[ProfileEmailKey] as string;
-        if (string.IsNullOrWhiteSpace(email)) return null;
-        var id = ApplicationData.Current.LocalSettings.Values[ProfileIdKey] as string ?? "";
-        var avatar = ApplicationData.Current.LocalSettings.Values[ProfileAvatarKey] as string;
-        var count = ApplicationData.Current.LocalSettings.Values[ProfileAddonCountKey] as int? ?? 0;
-        return new AccountProfileCache(email, id, avatar, count);
+        try
+        {
+            var settings = ApplicationData.Current.LocalSettings.Values;
+            var email = settings[ProfileEmailKey] as string;
+            if (string.IsNullOrWhiteSpace(email)) return null;
+            var id = settings[ProfileIdKey] as string ?? "";
+            var count = settings[ProfileAddonCountKey] as int? ?? 0;
+            string? avatar = null;
+            try
+            {
+                // Missing validity flag indicates a legacy cache; false means a
+                // previous write/clear failed and its old avatar must not be reused.
+                if (settings[ProfileAvatarValidKey] as bool? != false)
+                    avatar = ReadLargeSetting(ProfileAvatarKey);
+            }
+            catch (Exception exception) when (IsAccountStorageException(exception))
+            {
+                WarnAccountStorage("Could not read cached profile avatar", exception);
+            }
+            return new AccountProfileCache(email, id, avatar, count);
+        }
+        catch (Exception exception) when (IsAccountStorageException(exception))
+        {
+            WarnAccountStorage("Could not read cached account profile", exception);
+            return null;
+        }
     }
 
     public static void SaveProfileCache(AccountProfileCache profile)
     {
-        ApplicationData.Current.LocalSettings.Values[ProfileEmailKey] = profile.Email;
-        ApplicationData.Current.LocalSettings.Values[ProfileIdKey] = profile.Id;
-        ApplicationData.Current.LocalSettings.Values[ProfileAvatarKey] = profile.Avatar ?? "";
-        ApplicationData.Current.LocalSettings.Values[ProfileAddonCountKey] = profile.AddonCount;
+        try
+        {
+            var settings = ApplicationData.Current.LocalSettings.Values;
+            // Invalidate first to prevent showing the previous account's avatar if
+            // writing a new profile fails. The avatar is optional, not a credential.
+            settings[ProfileAvatarValidKey] = false;
+            settings[ProfileEmailKey] = profile.Email;
+            settings[ProfileIdKey] = profile.Id;
+            settings[ProfileAddonCountKey] = profile.AddonCount;
+            WriteLargeSetting(ProfileAvatarKey, profile.Avatar ?? "");
+            settings[ProfileAvatarValidKey] = true;
+        }
+        catch (Exception exception) when (IsAccountStorageException(exception))
+        {
+            WarnAccountStorage("Could not save cached account profile", exception);
+        }
     }
 
     public static void ClearProfileCache()
     {
-        foreach (var key in new[] { ProfileEmailKey, ProfileIdKey, ProfileAvatarKey, ProfileAddonCountKey })
-            ApplicationData.Current.LocalSettings.Values.Remove(key);
+        try
+        {
+            // Remove the visible account identity before attempting optional file cleanup.
+            var settings = ApplicationData.Current.LocalSettings.Values;
+            settings.Remove(ProfileEmailKey);
+            settings.Remove(ProfileIdKey);
+            settings.Remove(ProfileAddonCountKey);
+            settings[ProfileAvatarValidKey] = false;
+            ClearLargeSetting(ProfileAvatarKey);
+            settings.Remove(ProfileAvatarValidKey);
+        }
+        catch (Exception exception) when (IsAccountStorageException(exception))
+        {
+            WarnAccountStorage("Could not completely clear cached profile", exception);
+        }
     }
+
+    internal static bool IsAccountStorageException(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+            System.Runtime.InteropServices.COMException or InvalidOperationException;
+
+    private static void WarnAccountStorage(string message, Exception exception) =>
+        // The exception may contain a path or credential-bearing URL; log only its type.
+        DiagnosticsService.Current.Warn("account-storage", $"{message} ({exception.GetType().Name}).");
 
     private static string AccountPrefix(string? accountId) =>
         accountId is null ? "" : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
@@ -95,10 +150,65 @@ public static class PrototypeSettings
     private static string AccountKey(string key, string? accountId) =>
         AccountPrefix(accountId ?? ActiveAccountId) + key;
 
+    // Windows limits each LocalSettings value to 8 KB. Keep variable-size account
+    // data in app-local files instead, retaining the existing per-account keys.
+    private static string? ReadLargeSetting(string key)
+    {
+        lock (LargeSettingLock)
+        {
+            var path = LibraryFilePath(key + ".txt");
+            // File.Exists hides access failures. Only an actually absent file may
+            // fall back to the legacy value; unreadable data must stop mutations.
+            try { return System.IO.File.ReadAllText(path); }
+            catch (FileNotFoundException) { }
+
+            var legacy = ApplicationData.Current.LocalSettings.Values[key] as string;
+            if (legacy is null) return null;
+            // Remove the old setting only after its atomic replacement succeeds.
+            WriteLargeSetting(key, legacy);
+            return legacy;
+        }
+    }
+
+    private static void WriteLargeSetting(string key, string value)
+    {
+        lock (LargeSettingLock)
+        {
+            WriteAtomically(LibraryFilePath(key + ".txt"), value);
+            ApplicationData.Current.LocalSettings.Values.Remove(key);
+        }
+    }
+
+    private static void ClearLargeSetting(string key)
+    {
+        lock (LargeSettingLock)
+        {
+            // Clear legacy data first so a deleted file cannot resurrect old values.
+            ApplicationData.Current.LocalSettings.Values.Remove(key);
+            System.IO.File.Delete(LibraryFilePath(key + ".txt"));
+        }
+    }
+
     public static IReadOnlyList<AddonEndpoint> GetStreamAddons(string? accountId = null)
     {
-        var raw = ApplicationData.Current.LocalSettings.Values[AccountKey(StreamAddonsKey, accountId)] as string;
-        return ParseStreamAddons(raw);
+        return ParseStreamAddons(GetStreamAddonText(accountId));
+    }
+
+    // Display-only callers may degrade gracefully. Sync and edit callers must use
+    // GetStreamAddons so a failed read is never interpreted as an empty collection.
+    public static bool TryGetStreamAddons(out IReadOnlyList<AddonEndpoint> addons)
+    {
+        try
+        {
+            addons = GetStreamAddons();
+            return true;
+        }
+        catch (Exception exception) when (IsAccountStorageException(exception))
+        {
+            WarnAccountStorage("Could not read saved stream add-ons", exception);
+            addons = Array.Empty<AddonEndpoint>();
+            return false;
+        }
     }
 
     public static IReadOnlyList<AddonEndpoint> ParseStreamAddons(string? raw)
@@ -114,44 +224,50 @@ public static class PrototypeSettings
     }
 
     public static string GetStreamAddonText(string? accountId = null) =>
-        ApplicationData.Current.LocalSettings.Values[AccountKey(StreamAddonsKey, accountId)] as string ?? "";
+        ReadLargeSetting(AccountKey(StreamAddonsKey, accountId)) ?? "";
 
     public static void SetStreamAddonText(string value, string? accountId = null) =>
-        ApplicationData.Current.LocalSettings.Values[AccountKey(StreamAddonsKey, accountId)] = value.Trim();
+        WriteLargeSetting(AccountKey(StreamAddonsKey, accountId), value.Trim());
 
     public static void SetStreamAddons(IEnumerable<AddonEndpoint> addons, string? accountId = null) =>
         SetStreamAddonText(string.Join(Environment.NewLine, addons.Select(addon => addon.ManifestUri.AbsoluteUri)), accountId);
 
     public static HashSet<string> GetRemovedAddonUrls(string? accountId = null)
     {
-        var raw = ApplicationData.Current.LocalSettings.Values[AccountKey(RemovedAddonUrlsKey, accountId)] as string;
-        if (string.IsNullOrWhiteSpace(raw)) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var raw = ReadLargeSetting(AccountKey(RemovedAddonUrlsKey, accountId));
+        if (raw is null) return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            return (JsonSerializer.Deserialize(raw, StremioJsonContext.Default.ListString) ?? new List<string>())
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var urls = JsonSerializer.Deserialize(raw, StremioJsonContext.Default.ListString)
+                ?? throw new JsonException("Missing removal queue.");
+            return urls.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
-        catch { return new HashSet<string>(StringComparer.OrdinalIgnoreCase); }
+        catch (JsonException exception)
+        {
+            // Do not silently discard pending removals and accidentally restore
+            // providers from the server when the persisted queue is damaged.
+            throw new IOException("The saved add-on removal queue could not be read.", exception);
+        }
     }
 
     public static void MarkAddonRemoved(string url, string? accountId = null)
     {
         var removed = GetRemovedAddonUrls(accountId);
         removed.Add(url.TrimEnd('/'));
-        ApplicationData.Current.LocalSettings.Values[AccountKey(RemovedAddonUrlsKey, accountId)] =
-            JsonSerializer.Serialize(removed.ToList(), StremioJsonContext.Default.ListString);
+        WriteLargeSetting(AccountKey(RemovedAddonUrlsKey, accountId),
+            JsonSerializer.Serialize(removed.ToList(), StremioJsonContext.Default.ListString));
     }
 
     public static void ClearRemovedAddon(string url, string? accountId = null)
     {
         var removed = GetRemovedAddonUrls(accountId);
         removed.Remove(url.TrimEnd('/'));
-        ApplicationData.Current.LocalSettings.Values[AccountKey(RemovedAddonUrlsKey, accountId)] =
-            JsonSerializer.Serialize(removed.ToList(), StremioJsonContext.Default.ListString);
+        WriteLargeSetting(AccountKey(RemovedAddonUrlsKey, accountId),
+            JsonSerializer.Serialize(removed.ToList(), StremioJsonContext.Default.ListString));
     }
 
     public static void ClearRemovedAddons(string accountId) =>
-        ApplicationData.Current.LocalSettings.Values.Remove(AccountKey(RemovedAddonUrlsKey, accountId));
+        ClearLargeSetting(AccountKey(RemovedAddonUrlsKey, accountId));
 
     public static string GetStreamingServiceUrlText()
     {

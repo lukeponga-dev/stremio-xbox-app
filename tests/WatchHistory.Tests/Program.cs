@@ -157,6 +157,113 @@ Check(PrototypeSettings.GetStreamAddons().Single().ManifestUri.Host == "saved.ex
 Check(PrototypeSettings.ParseStreamAddons(null).Count == 0, "Null candidate input is empty");
 PrototypeSettings.SetStreamAddonText("");
 Check(PrototypeSettings.GetStreamAddons().Count == 0, "Explicit removal clears configured add-ons");
+
+// Reproduce the reported Xbox sync error using a list far beyond the settings quota.
+var localValues = ApplicationData.Current.LocalSettings.Values;
+var legacyAccount = "legacy-addon-account";
+var legacyPrefix = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    System.Text.Encoding.UTF8.GetBytes(legacyAccount))) + "-";
+const string legacyUrl = "https://legacy.example/manifest.json";
+localValues[legacyPrefix + "StreamAddons"] = legacyUrl;
+localValues[legacyPrefix + "RemovedAddonUrls"] = "[\"https://removed.example/manifest.json\"]";
+Check(PrototypeSettings.GetStreamAddonText(legacyAccount) == legacyUrl &&
+      !localValues.ContainsKey(legacyPrefix + "StreamAddons"), "Legacy add-ons migrate without losing data");
+Check(PrototypeSettings.GetRemovedAddonUrls(legacyAccount).Count == 1 &&
+      !localValues.ContainsKey(legacyPrefix + "RemovedAddonUrls"), "Legacy removals migrate without losing data");
+PrototypeSettings.ClearRemovedAddons(legacyAccount);
+Check(PrototypeSettings.GetRemovedAddonUrls(legacyAccount).Count == 0, "Cleared legacy removals do not reappear");
+
+var syncClient = new StremioAccountClient();
+var fixtureManifest = System.Text.Json.JsonSerializer.Deserialize("{\"name\":\"Test provider\",\"resources\":[\"stream\"]}",
+    StremioJsonContext.Default.AddonManifest)!;
+foreach (var index in Enumerable.Range(0, 40))
+    syncClient.RemoteAddons.Add(new StremioAddonDescriptor
+    {
+        Manifest = fixtureManifest,
+        TransportUrl = $"https://provider-{index}.example/{new string('a', 300)}/manifest.json"
+    });
+const string largeAccount = "large-addon-account";
+Check(await AccountAddonSync.SyncAsync(syncClient, new StremioAddonClient(), largeAccount, "test", default) == 40,
+    "Account sync succeeds with a large remote add-on collection");
+Check(System.Text.Encoding.Unicode.GetByteCount(PrototypeSettings.GetStreamAddonText(largeAccount)) > 8192 &&
+      PrototypeSettings.GetStreamAddons(largeAccount).Select(a => a.ManifestUri.AbsoluteUri)
+          .SequenceEqual(syncClient.RemoteAddons.Select(a => a.TransportUrl)), "Large collection persists in full and in order");
+Check(PrototypeSettings.GetStreamAddons("another-account").Count == 0, "Large collections remain account-scoped");
+foreach (var addon in syncClient.RemoteAddons)
+    PrototypeSettings.MarkAddonRemoved(addon.TransportUrl, largeAccount);
+Check(PrototypeSettings.GetRemovedAddonUrls(largeAccount).Count == 40, "Large removal queue persists without truncation");
+Check(await AccountAddonSync.SyncAsync(syncClient, new StremioAddonClient(), largeAccount, "test", default) == 0 &&
+      syncClient.RemoteAddons.Count == 0 && PrototypeSettings.GetRemovedAddonUrls(largeAccount).Count == 0 &&
+      PrototypeSettings.GetStreamAddons(largeAccount).Count == 0, "Sync clears large removal queue and persists an empty collection");
+
+localValues["ProfileEmail"] = "legacy@example.test";
+localValues["ProfileAvatar"] = "https://example.test/avatar.png";
+Check(PrototypeSettings.GetProfileCache()?.Avatar == "https://example.test/avatar.png" &&
+      !localValues.ContainsKey("ProfileAvatar"), "Legacy profile avatar migrates");
+var largeProfile = new AccountProfileCache("test@example.test", largeAccount, "data:image/png;base64," + new string('A', 12000), 40);
+PrototypeSettings.SaveProfileCache(largeProfile);
+Check(PrototypeSettings.GetProfileCache() == largeProfile, "Large profile avatar survives cache write and read");
+PrototypeSettings.ClearProfileCache();
+Check(PrototypeSettings.GetProfileCache() is null && !File.Exists(Path.Combine(ApplicationData.Current.LocalFolder.Path, "ProfileAvatar.txt")),
+    "Sign-out removes the migrated profile avatar");
+
+// Directories at expected file paths simulate denied reads, replacements and deletes.
+var avatarPath = Path.Combine(ApplicationData.Current.LocalFolder.Path, "ProfileAvatar.txt");
+PrototypeSettings.SaveProfileCache(largeProfile);
+File.Delete(avatarPath);
+Directory.CreateDirectory(avatarPath);
+DiagnosticsService.ExpectedWarnings = 1;
+Check(PrototypeSettings.GetProfileCache() == largeProfile with { Avatar = null } &&
+      DiagnosticsService.ExpectedWarnings == 0, "Unreadable avatar does not prevent account startup");
+var replacementProfile = largeProfile with { Email = "replacement@example.test", Id = "replacement" };
+DiagnosticsService.ExpectedWarnings = 1;
+PrototypeSettings.SaveProfileCache(replacementProfile);
+Check(PrototypeSettings.GetProfileCache() == replacementProfile with { Avatar = null } &&
+      DiagnosticsService.ExpectedWarnings == 0, "Failed avatar replacement preserves identity without reusing stale avatar");
+DiagnosticsService.ExpectedWarnings = 1;
+PrototypeSettings.ClearProfileCache();
+Check(PrototypeSettings.GetProfileCache() is null && DiagnosticsService.ExpectedWarnings == 0,
+    "Failed avatar deletion does not retain signed-out profile");
+Directory.Delete(avatarPath);
+PrototypeSettings.SaveProfileCache(largeProfile);
+Check(PrototypeSettings.GetProfileCache() == largeProfile, "Profile cache recovers after storage is writable again");
+PrototypeSettings.ClearProfileCache();
+
+// Failed atomic migration must keep the original settings value until a retry succeeds.
+var retryAccount = "retry-addon-account";
+var retryPrefix = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+    System.Text.Encoding.UTF8.GetBytes(retryAccount))) + "-";
+var retryPath = Path.Combine(ApplicationData.Current.LocalFolder.Path, retryPrefix + "StreamAddons.txt");
+localValues[retryPrefix + "StreamAddons"] = legacyUrl;
+Directory.CreateDirectory(retryPath + ".tmp");
+bool migrationFailed = false;
+try { PrototypeSettings.GetStreamAddonText(retryAccount); }
+catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception)) { migrationFailed = true; }
+Check(migrationFailed && (string)localValues[retryPrefix + "StreamAddons"] == legacyUrl,
+    "Failed migration retains legacy add-ons");
+Directory.Delete(retryPath + ".tmp");
+Check(PrototypeSettings.GetStreamAddonText(retryAccount) == legacyUrl, "Legacy migration retries successfully");
+File.Delete(retryPath);
+Directory.CreateDirectory(retryPath);
+PrototypeSettings.ActiveAccountId = retryAccount;
+DiagnosticsService.ExpectedWarnings = 1;
+Check(!PrototypeSettings.TryGetStreamAddons(out _) && DiagnosticsService.ExpectedWarnings == 0,
+    "Display reads report inaccessible add-ons without throwing");
+PrototypeSettings.ActiveAccountId = null;
+syncClient.RemoteAddons.Add(new StremioAddonDescriptor { Manifest = fixtureManifest, TransportUrl = legacyUrl });
+PrototypeSettings.MarkAddonRemoved(legacyUrl, retryAccount);
+bool syncFailed = false;
+try { await AccountAddonSync.SyncAsync(syncClient, new StremioAddonClient(), retryAccount, "test", default); }
+catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception)) { syncFailed = true; }
+Check(syncFailed && syncClient.RemoteAddons.Count == 1, "Unreadable add-ons prevent remote collection changes");
+Directory.Delete(retryPath);
+var removalPath = Path.Combine(ApplicationData.Current.LocalFolder.Path, retryPrefix + "RemovedAddonUrls.txt");
+File.WriteAllText(removalPath, "{broken");
+syncFailed = false;
+try { await AccountAddonSync.SyncAsync(syncClient, new StremioAddonClient(), retryAccount, "test", default); }
+catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception)) { syncFailed = true; }
+Check(syncFailed && syncClient.RemoteAddons.Count == 1, "Corrupt removal queue prevents remote collection changes");
+
 var movie = new MetaItem { Id = "movie", Name = "A movie", Poster = "https://example.test/poster.jpg" };
 Check(PrototypeSettings.GetWatchHistory().Count == 0, "Empty first-run history");
 PrototypeSettings.SaveWatchProgress(movie, movie.Id, 120, 3600);

@@ -18,7 +18,13 @@ namespace Windows.Storage
         public new object this[string key]
         {
             get => TryGetValue(key, out var value) ? value : null!;
-            set => base[key] = value;
+            set
+            {
+                // Simulate the documented per-value Windows settings quota.
+                if (value is string text && System.Text.Encoding.Unicode.GetByteCount(text) > 8192)
+                    throw new InvalidOperationException("The size of the state manager setting value has exceeded the limit.");
+                base[key] = value;
+            }
         }
     }
     public sealed class ApplicationDataContainer
