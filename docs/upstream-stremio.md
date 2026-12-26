@@ -12,7 +12,7 @@ Checked against the upstream projects on 2 October 2026.
 | [Stream specification](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/api/responses/stream.md) | Direct URLs, torrents, archive/NZB sources, external URLs, proxy hints, subtitles, and file metadata | Direct HTTP(S) URLs can reach `MediaPlayerElement`; all service-backed or external sources are classified explicitly. |
 | [Stremio/stremio-web](https://github.com/Stremio/stremio-web) | Thin UI and platform playback-adapter precedent | The UWP shell renders state and delegates playback to a native adapter rather than mixing network and player logic into views. |
 | [Stremio/stremio-api-client](https://github.com/Stremio/stremio-api-client) | Account request transport, user refresh, and add-on collection sync | `StremioAccountClient` sends JSON POST requests to `https://api.strem.io/api/{method}`, includes `authKey` in authenticated bodies, and implements `login`, `getUser`, `logout`, and `addonCollectionGet`. |
-| [Stremio/stremio-web](https://github.com/Stremio/stremio-web) | Facebook browser sign-in handoff | The account screen follows the upstream `login-fb/{state}` handoff, polls `login-fb-get-acc/{state}`, and submits the returned one-time token through the Stremio login API with `facebook: true`. |
+| [Stremio/stremio-web](https://github.com/Stremio/stremio-web) | Facebook browser sign-in handoff | The account screen follows the upstream `login-fb/{state}` handoff, polls `login-fb-get-acc/{state}`, and submits the returned one-time token as the login password. |
 
 ## Account connection
 

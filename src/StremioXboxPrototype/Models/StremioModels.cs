@@ -12,8 +12,6 @@ public sealed class StremioLoginRequest
     public string Email { get; set; } = "";
     [JsonPropertyName("password")]
     public string Password { get; set; } = "";
-    [JsonPropertyName("facebook")]
-    public bool Facebook { get; set; }
 }
 
 public class StremioAuthenticatedRequest
