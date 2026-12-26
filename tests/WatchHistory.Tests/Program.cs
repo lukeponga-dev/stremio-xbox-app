@@ -3,6 +3,15 @@ using StremioXboxPrototype.Services;
 using Windows.Storage;
 
 var checks = 0;
+using (var loginPayload = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(
+    new StremioLoginRequest { Email = "user@example.com", Password = "password" },
+    StremioJsonContext.Default.StremioLoginRequest)))
+{
+    Check(loginPayload.RootElement.GetProperty("email").GetString() == "user@example.com"
+        && loginPayload.RootElement.GetProperty("password").GetString() == "password"
+        && !loginPayload.RootElement.TryGetProperty("facebook", out _),
+        "Stremio login uses the upstream email/password payload");
+}
 var clock = DateTimeOffset.UnixEpoch;
 var cache = new BoundedCache<string, int>(2, TimeSpan.FromMinutes(30), () => clock);
 cache.Set("a", 1);
