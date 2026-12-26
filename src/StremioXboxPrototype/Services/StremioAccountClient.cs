@@ -21,7 +21,7 @@ public sealed class StremioAccountClient
 
     public async Task<StremioLoginResult> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
-        var request = new StremioLoginRequest { Email = email.Trim(), Password = password, Facebook = false };
+        var request = new StremioLoginRequest { Email = email.Trim(), Password = password };
         return await AuthenticateAsync(request, cancellationToken);
     }
 
@@ -55,8 +55,7 @@ public sealed class StremioAccountClient
                         var request = new StremioLoginRequest
                         {
                             Email = envelope.User.Email,
-                            Password = envelope.User.LoginToken,
-                            Facebook = true
+                            Password = envelope.User.LoginToken
                         };
                         return await AuthenticateAsync(request, cancellationToken);
                     }
