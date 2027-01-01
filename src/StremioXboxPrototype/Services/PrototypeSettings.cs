@@ -308,27 +308,38 @@ public static class PrototypeSettings
 
     private static IReadOnlyList<MetaItem> ReadLibraryFile(string fileName, string legacyKey)
     {
+        var path = LibraryFilePath(fileName);
+        // File.Exists hides access failures. Only an actually absent file may
+        // fall back to the legacy value; unreadable data must stop mutations.
+        string? json = null;
+        try { json = System.IO.File.ReadAllText(path); }
+        catch (FileNotFoundException) { }
+
+        if (json is not null)
+            return ParseLibraryJson(json, fileName);
+
+        // Migrate older builds' LocalSettings values once. Large libraries are
+        // stored in LocalFolder files from this build onward (LocalSettings has a small value limit).
+        var legacy = ApplicationData.Current.LocalSettings.Values[legacyKey] as string;
+        if (string.IsNullOrWhiteSpace(legacy)) return Array.Empty<MetaItem>();
+        var migrated = ParseLibraryJson(legacy, fileName);
+        // Remove the old setting only after its atomic replacement succeeds.
+        WriteLibraryFile(fileName, migrated);
+        ApplicationData.Current.LocalSettings.Values.Remove(legacyKey);
+        return migrated;
+    }
+
+    private static IReadOnlyList<MetaItem> ParseLibraryJson(string json, string fileName)
+    {
         try
         {
-            var path = LibraryFilePath(fileName);
-            if (System.IO.File.Exists(path))
-                return JsonSerializer.Deserialize(System.IO.File.ReadAllText(path), StremioJsonContext.Default.ListMetaItem)
-                    ?? new List<MetaItem>();
-
-            // Migrate older builds' LocalSettings values once. Large libraries are
-            // stored in LocalFolder files from this build onward (LocalSettings has a small value limit).
-            var legacy = ApplicationData.Current.LocalSettings.Values[legacyKey] as string;
-            if (string.IsNullOrWhiteSpace(legacy)) return Array.Empty<MetaItem>();
-            var migrated = JsonSerializer.Deserialize(legacy, StremioJsonContext.Default.ListMetaItem)
-                ?? new List<MetaItem>();
-            WriteLibraryFile(fileName, migrated);
-            ApplicationData.Current.LocalSettings.Values.Remove(legacyKey);
-            return migrated;
+            return JsonSerializer.Deserialize(json, StremioJsonContext.Default.ListMetaItem)
+                ?? throw new JsonException("Missing library.");
         }
-        catch (Exception exception)
+        catch (JsonException exception)
         {
-            DiagnosticsService.Current.Warn("library", $"Could not read {fileName}: {exception.Message}");
-            return Array.Empty<MetaItem>();
+            // Do not treat a damaged library as empty and then overwrite the saved file.
+            throw new IOException($"The saved library in {fileName} could not be read.", exception);
         }
     }
 
@@ -371,10 +382,51 @@ public static class PrototypeSettings
         return library.Pending.Where(edit => !edit.Removed).Select(edit => edit.Item)
             .Concat(library.Items.Where(item => !editedIds.Contains(item.Id))).ToList();
     }
+
+    // Display-only callers may degrade gracefully. Edit callers must use
+    // GetLibrary so a failed read is never interpreted as an empty collection.
+    public static bool TryGetLibrary(out IReadOnlyList<MetaItem> items)
+    {
+        try
+        {
+            items = GetLibrary();
+            return true;
+        }
+        catch (Exception exception) when (IsAccountStorageException(exception))
+        {
+            DiagnosticsService.Current.Warn("library", $"Could not read saved library ({exception.GetType().Name}).");
+            items = Array.Empty<MetaItem>();
+            return false;
+        }
+    }
+
     public static bool IsInLibrary(string id) => GetLibrary().Any(item => string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase));
 
-    private static ApplicationDataContainer WatchHistory =>
-        ApplicationData.Current.LocalSettings.CreateContainer("WatchHistory", ApplicationDataCreateDisposition.Always);
+    private static ApplicationDataContainer WatchHistory
+    {
+        get
+        {
+            var container = ApplicationData.Current.LocalSettings.CreateContainer(
+                AccountKey("WatchHistory", null), ApplicationDataCreateDisposition.Always);
+            if (ActiveAccountId is not null)
+                MigrateLegacyWatchHistory(container);
+            return container;
+        }
+    }
+
+    // Older builds stored Continue Watching in one unscoped container. Copy that
+    // history onto the first account that reads it so signed-in users keep resume
+    // positions, then clear the shared container so another account cannot see it.
+    private static void MigrateLegacyWatchHistory(ApplicationDataContainer accountHistory)
+    {
+        if (accountHistory.Values.Count > 0) return;
+        var legacy = ApplicationData.Current.LocalSettings.CreateContainer("WatchHistory", ApplicationDataCreateDisposition.Always);
+        if (legacy.Values.Count == 0) return;
+        foreach (var pair in legacy.Values)
+            accountHistory.Values[pair.Key] = pair.Value;
+        foreach (var key in legacy.Values.Keys.ToList())
+            legacy.Values.Remove(key);
+    }
 
     public static IReadOnlyList<WatchProgress> GetWatchHistory()
     {

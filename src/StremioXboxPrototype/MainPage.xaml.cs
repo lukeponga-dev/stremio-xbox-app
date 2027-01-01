@@ -89,6 +89,12 @@ public sealed partial class MainPage : Page
     {
         base.OnNavigatedTo(e);
         RefreshContinueWatching();
+        // Opening Details/Player cancels an in-flight Home catalog load. Restart
+        // it on return when the shelves are still empty and nothing is loading.
+        if (_startupCompleted &&
+            MovieGrid.Items.Count + SeriesGrid.Items.Count == 0 &&
+            (_request is null || _request.IsCancellationRequested))
+            _ = LoadHomeAsync();
         // Returning from Details/Player should restore the card the user opened.
         // Wait for layout so shelf containers exist, prefer matching the title by
         // identity (containers can be recycled), then fall back to the old control.
@@ -1263,7 +1269,13 @@ public sealed partial class MainPage : Page
     {
         UpdateAddonSummary();
         if (LibraryPanel.Visibility != Visibility.Visible) return;
-        var items = PrototypeSettings.GetLibrary();
+        if (!PrototypeSettings.TryGetLibrary(out var items))
+        {
+            LibraryGrid.ItemsSource = null;
+            LibraryGrid.Visibility = Visibility.Collapsed;
+            EmptyLibraryText.Visibility = Visibility.Visible;
+            return;
+        }
         LibraryGrid.ItemsSource = items;
         LibraryGrid.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyLibraryText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -1395,7 +1407,15 @@ public sealed partial class MainPage : Page
     }
     private void ShowLibrary(object sender, RoutedEventArgs e)
     {
-        var items = PrototypeSettings.GetLibrary();
+        if (!PrototypeSettings.TryGetLibrary(out var items))
+        {
+            LibraryGrid.ItemsSource = null;
+            LibraryGrid.Visibility = Visibility.Collapsed;
+            EmptyLibraryText.Visibility = Visibility.Visible;
+            Shell?.SelectSection("Library");
+            ShowPanel(LibraryPanel, "My library", "Titles saved locally on this device");
+            return;
+        }
         LibraryGrid.ItemsSource = items;
         LibraryGrid.Visibility = items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyLibraryText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
