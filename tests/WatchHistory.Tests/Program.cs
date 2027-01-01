@@ -340,6 +340,17 @@ Check(MethodBody(mainPageSource, "private void ActivateAccount(").Contains("Refr
     "ActivateAccount refreshes Home Continue Watching when the signed-in account changes");
 Check(MethodBody(mainPageSource, "private async void SignOut(").Contains("RefreshContinueWatching();", StringComparison.Ordinal),
     "SignOut refreshes Home Continue Watching before returning to the cached Home panel");
+Check(PrototypeSettings.TryGetWatchHistory(out var readableHistory) && readableHistory.Count == 0,
+    "Display history reads succeed for a signed-out empty shelf");
+ApplicationDataContainer.FailReads = true;
+DiagnosticsService.ExpectedWarnings = 1;
+Check(!PrototypeSettings.TryGetWatchHistory(out var failedHistory) && failedHistory.Count == 0 &&
+      DiagnosticsService.ExpectedWarnings == 0 &&
+      DiagnosticsService.LastWarning?.StartsWith("watch-history:") == true,
+    "Unreadable watch history is reported without throwing to Home");
+ApplicationDataContainer.FailReads = false;
+Check(PrototypeSettings.TryGetWatchHistory(out readableHistory) && readableHistory.Count == 0,
+    "Display history reads recover after storage is readable again");
 foreach (var viewport in new[] { 600d, 960, 1099, 1100, 1280, 1560, 1920, 2560, 3840 })
 {
     var columns = TvLayout.GetHomeGridColumnCount(viewport);

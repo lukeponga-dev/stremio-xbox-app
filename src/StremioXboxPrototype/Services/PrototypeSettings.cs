@@ -449,6 +449,23 @@ public static class PrototypeSettings
         return history.OrderByDescending(item => item.UpdatedAt).Take(12).ToList();
     }
 
+    // Display-only callers may degrade gracefully. Resume and prune callers must
+    // use GetWatchHistory so a failed read is never treated as empty history.
+    public static bool TryGetWatchHistory(out IReadOnlyList<WatchProgress> history)
+    {
+        try
+        {
+            history = GetWatchHistory();
+            return true;
+        }
+        catch (Exception exception) when (IsAccountStorageException(exception))
+        {
+            DiagnosticsService.Current.Warn("watch-history", $"Could not read saved watch history ({exception.GetType().Name}).");
+            history = Array.Empty<WatchProgress>();
+            return false;
+        }
+    }
+
     public static WatchProgress? GetWatchProgress(string type, string id, string videoId) =>
         GetWatchHistory().FirstOrDefault(progress => progress.Item.Type == type &&
             progress.Item.Id == id && progress.VideoId == videoId);

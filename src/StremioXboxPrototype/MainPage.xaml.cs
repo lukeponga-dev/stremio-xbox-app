@@ -843,7 +843,10 @@ public sealed partial class MainPage : Page
     {
         // Attach real playback history for the compact horizontal dashboard cards.
         // The progress attachment is UI-only (JsonIgnore), not persisted with catalog metadata.
-        var items = PrototypeSettings.GetWatchHistory().Select(progress =>
+        // A failed read must clear the shelf: keeping the previous ItemsSource would
+        // leave another account's titles on Home after sign-out or a switch.
+        PrototypeSettings.TryGetWatchHistory(out var history);
+        var items = history.Select(progress =>
         {
             progress.Item.WatchProgress = progress;
             return progress.Item;
