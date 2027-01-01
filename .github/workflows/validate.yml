@@ -23,10 +23,27 @@ jobs:
 
       - name: Validate UWP packaging configuration
         shell: pwsh
-        run: ./tools/Test-ProjectConfiguration.ps1 -AllowUnreservedDisplayName
+        run: ./tools/Test-ProjectConfiguration.ps1
 
       - name: Run portable seeder-count regression checks
         run: dotnet run --project tests/StreamSeederCount.Tests/StreamSeederCount.Tests.csproj --configuration Release
 
       - name: Run watch history and provider regression checks
         run: dotnet run --project tests/WatchHistory.Tests/WatchHistory.Tests.csproj --configuration Release
+
+  build-uwp:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build UWP app (Release, x64)
+        run: msbuild .\StremioXboxPrototype.sln /restore /m /p:Configuration=Release /p:Platform=x64 /p:AppxPackageSigningEnabled=false /p:GenerateAppxPackageOnBuild=false

@@ -65,7 +65,7 @@ Development signing material and generated packages are local build artifacts. D
 | `tools/Build-StorePackage.ps1` | Build a Store submission package |
 | `tools/Install-DevelopmentCertificate.ps1` | Create/install a local development signing certificate |
 | `tools/Prepare-XboxSideload.ps1` | Prepare Xbox sideload workflow |
-| `tools/Test-ProjectConfiguration.ps1` | Check project configuration and Store name reservation. Use `-AllowUnreservedDisplayName` for local, sideload, and CI checks. |
+| `tools/Test-ProjectConfiguration.ps1` | Check project configuration and Store name reservation. Pass `-AllowUnreservedDisplayName` only when the display name is intentionally not yet reserved. |
 | `tools/Update-BrandArtwork.ps1` | Render the Xstremio wordmark on package and Store artwork |
 
 Inspect a script before running it, particularly if it changes package identity, signing configuration or generated assets.

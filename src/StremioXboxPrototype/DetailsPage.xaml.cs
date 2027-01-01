@@ -668,9 +668,17 @@ public sealed partial class DetailsPage : Page
     }
     private void UpdateLibraryButton()
     {
-        if (_item is not null)
+        if (_item is null) return;
+        try
+        {
             LibraryButton.Content = PrototypeSettings.IsInLibrary(_item.Id)
                 ? "Remove from Library" : "Add to Library";
+        }
+        catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception))
+        {
+            DiagnosticsService.Current.Warn("library", $"Could not read saved library ({exception.GetType().Name}).");
+            LibraryButton.Content = "Add to Library";
+        }
     }
 
     private Task<bool> LoadStreamsAsync()

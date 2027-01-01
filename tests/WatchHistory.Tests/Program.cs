@@ -303,6 +303,28 @@ var values = ApplicationData.Current.LocalSettings.CreateContainer("WatchHistory
 values["broken"] = "invalid JSON";
 values["missing-title"] = "{\"Item\":null,\"PositionSeconds\":120,\"DurationSeconds\":1200}";
 Check(PrototypeSettings.GetWatchHistory().Count == 12, "A malformed entry does not hide valid titles");
+var guestHistoryIds = PrototypeSettings.GetWatchHistory().Select(item => item.Item.Id).ToHashSet();
+PrototypeSettings.ActiveAccountId = "history-account-a";
+Check(PrototypeSettings.GetWatchHistory().Select(item => item.Item.Id).ToHashSet().SetEquals(guestHistoryIds) &&
+      ApplicationData.Current.LocalSettings.CreateContainer("WatchHistory", ApplicationDataCreateDisposition.Always).Values.Count == 0,
+    "Unscoped watch history migrates to the first signed-in account");
+var accountATitle = new MetaItem { Id = "account-a-title", Name = "Account A title" };
+PrototypeSettings.SaveWatchProgress(accountATitle, accountATitle.Id, 120, 1200);
+Check(PrototypeSettings.GetWatchProgress("movie", accountATitle.Id, accountATitle.Id)?.PositionSeconds == 120,
+    "Signed-in progress is stored on the active account");
+PrototypeSettings.ActiveAccountId = "history-account-b";
+Check(PrototypeSettings.GetWatchHistory().Count == 0, "A second account does not see another account's Continue Watching");
+var accountBTitle = new MetaItem { Id = "account-b-title", Name = "Account B title" };
+PrototypeSettings.SaveWatchProgress(accountBTitle, accountBTitle.Id, 140, 1200);
+Check(PrototypeSettings.GetWatchProgress("movie", accountBTitle.Id, accountBTitle.Id)?.PositionSeconds == 140 &&
+      PrototypeSettings.GetWatchProgress("movie", accountATitle.Id, accountATitle.Id) is null,
+    "Resume positions stay on the account that saved them");
+PrototypeSettings.ActiveAccountId = "history-account-a";
+Check(PrototypeSettings.GetWatchHistory().Any(item => item.Item.Id == accountATitle.Id) &&
+      PrototypeSettings.GetWatchHistory().All(item => item.Item.Id != accountBTitle.Id),
+    "Switching back restores the first account's history");
+PrototypeSettings.ActiveAccountId = null;
+Check(PrototypeSettings.GetWatchHistory().Count == 0, "Guest history stays separate after account migration");
 foreach (var viewport in new[] { 600d, 960, 1099, 1100, 1280, 1560, 1920, 2560, 3840 })
 {
     var columns = TvLayout.GetHomeGridColumnCount(viewport);
@@ -359,6 +381,31 @@ foreach (var (width, columns, stackTop, stackImport) in new[]
           grid.Columns * grid.TileWidth <= grid.GridWidth,
         $"Addon tiles and actions fit {width}px");
 }
+var libraryPath = Path.Combine(ApplicationData.Current.LocalFolder.Path, "library.json");
+Check(!File.Exists(libraryPath), "Guest library file is absent before legacy migration");
+localValues["Library"] = """[{"id":"legacy-lib","type":"movie","name":"Legacy favorite"}]""";
+Check(PrototypeSettings.GetLibrary().Single().Id == "legacy-lib" && File.Exists(libraryPath) &&
+      !localValues.ContainsKey("Library"), "Legacy Library setting migrates to library.json");
+var savedLibraryJson = File.ReadAllText(libraryPath);
+File.Delete(libraryPath);
+Directory.CreateDirectory(libraryPath);
+var libraryReadFailed = false;
+try { PrototypeSettings.ToggleLibrary(new MetaItem { Id = "should-not-write", Name = "Nope", Type = "movie" }); }
+catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception)) { libraryReadFailed = true; }
+Check(libraryReadFailed && Directory.Exists(libraryPath), "Failed library read does not overwrite saved favorites");
+Directory.Delete(libraryPath);
+File.WriteAllText(libraryPath, "{broken");
+libraryReadFailed = false;
+try { PrototypeSettings.GetLibrary(); }
+catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception)) { libraryReadFailed = true; }
+Check(libraryReadFailed && File.ReadAllText(libraryPath) == "{broken", "Corrupt library is not treated as empty");
+libraryReadFailed = false;
+try { PrototypeSettings.ToggleLibrary(new MetaItem { Id = "should-not-write", Name = "Nope", Type = "movie" }); }
+catch (Exception exception) when (PrototypeSettings.IsAccountStorageException(exception)) { libraryReadFailed = true; }
+Check(libraryReadFailed && File.ReadAllText(libraryPath) == "{broken", "A failed toggle does not replace a corrupt library");
+File.WriteAllText(libraryPath, savedLibraryJson);
+Check(PrototypeSettings.IsInLibrary("legacy-lib"), "Library recovers after storage is readable again");
+
 var guestFavorite = new MetaItem { Id = "tt-guest-test", Name = "Guest favorite", Type = "movie" };
 PrototypeSettings.ToggleLibrary(guestFavorite);
 Check(PrototypeSettings.IsInLibrary(guestFavorite.Id), "Guest favorites are stored locally");
