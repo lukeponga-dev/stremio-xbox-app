@@ -29,10 +29,12 @@ namespace Windows.Storage
     }
     public sealed class ApplicationDataContainer
     {
+        public static bool FailReads { get; set; }
         public SettingsValues Values { get; } = new();
         private readonly Dictionary<string, ApplicationDataContainer> _containers = new();
         public ApplicationDataContainer CreateContainer(string name, ApplicationDataCreateDisposition disposition)
         {
+            if (FailReads) throw new System.IO.IOException("Simulated settings container read failure");
             if (!_containers.TryGetValue(name, out var container))
                 _containers[name] = container = new();
             return container;

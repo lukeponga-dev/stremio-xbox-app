@@ -843,7 +843,10 @@ public sealed partial class MainPage : Page
     {
         // Attach real playback history for the compact horizontal dashboard cards.
         // The progress attachment is UI-only (JsonIgnore), not persisted with catalog metadata.
-        var items = PrototypeSettings.GetWatchHistory().Select(progress =>
+        // A failed read must clear the shelf: keeping the previous ItemsSource would
+        // leave another account's titles on Home after sign-out or a switch.
+        PrototypeSettings.TryGetWatchHistory(out var history);
+        var items = history.Select(progress =>
         {
             progress.Item.WatchProgress = progress;
             return progress.Item;
@@ -1263,6 +1266,9 @@ public sealed partial class MainPage : Page
         AccountEmailBox.Text = email;
         UpdateAccountNavigation(true, email, user.Id, addonCount, user.Avatar);
         RefreshAccountCollections();
+        // Home stays loaded in the navigation stack, so Continue Watching must
+        // reload here or it keeps showing the previous account's history.
+        RefreshContinueWatching();
     }
 
     private void RefreshAccountCollections()
@@ -1321,6 +1327,9 @@ public sealed partial class MainPage : Page
             PrototypeSettings.ClearProfileCache();
             UpdateAccountNavigation(false);
             RefreshAccountCollections();
+            // Sign-out returns to Home without OnNavigatedTo or ShowHome, so the
+            // cached Continue Watching row would otherwise keep the old account.
+            RefreshContinueWatching();
             SetAccountStatus("Signed out.", AccountStatus.Neutral);
             Shell?.SelectSection("Home");
             ShowPanel(HomePanel, "Home", "Pick up where you left off or find your next favourite");
