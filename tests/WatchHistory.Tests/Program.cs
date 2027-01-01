@@ -325,6 +325,21 @@ Check(PrototypeSettings.GetWatchHistory().Any(item => item.Item.Id == accountATi
     "Switching back restores the first account's history");
 PrototypeSettings.ActiveAccountId = null;
 Check(PrototypeSettings.GetWatchHistory().Count == 0, "Guest history stays separate after account migration");
+Check(ContinueWatchingIds().Count == 0, "Signed-out Home Continue Watching is empty after account history migration");
+PrototypeSettings.ActiveAccountId = "history-account-a";
+Check(ContinueWatchingIds().Contains(accountATitle.Id) && !ContinueWatchingIds().Contains(accountBTitle.Id),
+    "Signing in reloads Continue Watching from the active account");
+PrototypeSettings.ActiveAccountId = "history-account-b";
+Check(ContinueWatchingIds().SequenceEqual(new[] { accountBTitle.Id }),
+    "Switching accounts reloads Continue Watching for the new account only");
+PrototypeSettings.ActiveAccountId = null;
+Check(ContinueWatchingIds().Count == 0, "Signing out reloads Continue Watching to the guest shelf");
+
+var mainPageSource = ReadRepoFile("src/StremioXboxPrototype/MainPage.xaml.cs");
+Check(MethodBody(mainPageSource, "private void ActivateAccount(").Contains("RefreshContinueWatching();", StringComparison.Ordinal),
+    "ActivateAccount refreshes Home Continue Watching when the signed-in account changes");
+Check(MethodBody(mainPageSource, "private async void SignOut(").Contains("RefreshContinueWatching();", StringComparison.Ordinal),
+    "SignOut refreshes Home Continue Watching before returning to the cached Home panel");
 foreach (var viewport in new[] { 600d, 960, 1099, 1100, 1280, 1560, 1920, 2560, 3840 })
 {
     var columns = TvLayout.GetHomeGridColumnCount(viewport);
@@ -537,4 +552,36 @@ void Check(bool condition, string label)
 {
     if (!condition) throw new Exception(label);
     checks++;
+}
+
+IReadOnlyList<string> ContinueWatchingIds() =>
+    PrototypeSettings.GetWatchHistory().Select(progress => progress.Item.Id).ToList();
+
+string ReadRepoFile(string relativePath)
+{
+    foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+    {
+        for (var directory = new DirectoryInfo(start); directory is not null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, relativePath);
+            if (File.Exists(candidate)) return File.ReadAllText(candidate);
+        }
+    }
+    throw new FileNotFoundException("Could not find " + relativePath);
+}
+
+string MethodBody(string source, string signature)
+{
+    var start = source.IndexOf(signature, StringComparison.Ordinal);
+    if (start < 0) throw new Exception("Missing method " + signature);
+    var brace = source.IndexOf('{', start);
+    if (brace < 0) throw new Exception("Missing body for " + signature);
+    var depth = 0;
+    for (var index = brace; index < source.Length; index++)
+    {
+        if (source[index] == '{') depth++;
+        else if (source[index] == '}' && --depth == 0)
+            return source[brace..(index + 1)];
+    }
+    throw new Exception("Unbalanced body for " + signature);
 }
