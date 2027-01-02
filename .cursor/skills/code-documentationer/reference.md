@@ -8,7 +8,7 @@ Use this map to choose which existing Markdown files to read and update. Confirm
 | --- | --- |
 | `README.md` | Implemented features, deliberate omissions, build prerequisites, Store packaging, local and Xbox deployment, playback-server setup, and the validation pointer |
 | `PRIVACY.md` | Data the app collects, stores locally, sends to Stremio, add-ons, or the streaming server, and data it does not retain |
-| `gateway/README.md` | The unused signed playback gateway. Keep the "not used by the app" notice accurate if the app starts or stops calling that gateway |
+| `gateway/README.md` | Gateway endpoints, CLI commands, tests, Docker steps, and references to app clients. Also keep the notice about whether the app uses the gateway accurate |
 
 ## `docs/`
 
@@ -19,7 +19,7 @@ Use this map to choose which existing Markdown files to read and update. Confirm
 | `docs/DEVELOPMENT.md` | Prerequisites, build commands, test harness commands, Xbox deployment, Store package workflow, and tool scripts |
 | `docs/intro.md` | Source map of main files and the operator steps for editing, testing, and the next Store release |
 | `docs/upstream-stremio.md` | How this app uses Stremio add-on, account, and stream contracts, and the boundary with upstream projects |
-| `docs/validation.md` | Only to note that a later code change makes a recorded hardware or device result stale. Do not fill in new pass results from reading code |
+| `docs/validation.md` | Only to note that a later code, build, packaging, signing, or portal change makes a recorded result stale, including local build, package, signing, Device Portal, and hardware results. Do not fill in new pass results from reading code |
 | `docs/design-qa.md` | Only to note that a later UI change makes a recorded visual review stale. Do not mark a visual check complete without a rendered capture |
 | `docs/publishchanges.md` | Store update steps: version rules, package identity, packaging, and Partner Center upload |
 | `docs/release-notes-*.md` | A specific published version. Leave old notes as written unless the user asks for release documentation |
@@ -39,3 +39,4 @@ Use this map to choose which existing Markdown files to read and update. Confirm
 | Package identity and capabilities | `src/StremioXboxPrototype/Package.appxmanifest`, `StremioXboxPrototype.csproj` |
 | Build, package, and project checks | `tools/*.ps1`, `.github/workflows/validate.yml` |
 | Portable tests | `tests/` |
+| Signed playback gateway | `gateway/server.mjs`, `gateway/manage.mjs`, `gateway/server.test.mjs`, `gateway/package.json`, `gateway/Dockerfile`, `gateway/docker-compose.yml` |
