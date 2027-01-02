@@ -38,7 +38,8 @@ Choose the documents a change can invalidate from the map in [reference.md](refe
 
 ## Documents that record evidence
 
-- `docs/validation.md` and `docs/design-qa.md` record dated runs. Do not mark a check passed from a code reading, a local build, or a desktop run. You may add a note that a later code, build, packaging, signing, or portal change makes an earlier recorded result stale, including local build and package results, and leave the original result in place.
+- `docs/validation.md` records dated runs. Do not mark a check passed from a code reading, a local build, or a desktop run. You may add a note that a later code, build, packaging, signing, or portal change makes an earlier recorded result stale, including local build and package results, and leave the original result in place.
+- `docs/design-qa.md` records dated visual reviews. Do not mark a visual check complete without a rendered capture. You may add a note that a later UI change makes an earlier visual review stale, and leave the original review in place. Do not annotate a design review for a build, packaging, signing, or portal change that does not change the reviewed UI.
 - `docs/release-notes-*.md` describe a published version. Do not rewrite an old release note to match later code. Add or update release notes only when the user asks for release documentation.
 - `docs/upstream-stremio.md` records the reuse boundary and the date it was checked. Update the local implementation description when the adapter changes. Do not claim a new upstream review unless one was performed.
 - `docs/intro.md` and `docs/publishchanges.md` include operator steps. Correct a step when the code or packaging flow it describes has changed. Replace any machine-local link in a section you are already editing.
