@@ -20,7 +20,7 @@ Use this map to choose which existing Markdown files to read and update. Confirm
 | `docs/intro.md` | Source map of main files and the operator steps for editing, testing, and the next Store release |
 | `docs/upstream-stremio.md` | How this app uses Stremio add-on, account, and stream contracts, and the boundary with upstream projects |
 | `docs/validation.md` | Only to note that a later code, build, packaging, signing, or portal change makes a recorded result stale, including local build, package, signing, Device Portal, and hardware results. Do not fill in new pass results from reading code |
-| `docs/design-qa.md` | Only to note that a later UI change makes a recorded visual review stale. Do not mark a visual check complete without a rendered capture |
+| `docs/design-qa.md` | Note that a later UI change makes a recorded visual review stale, or that a later build or packaging change makes a recorded build or signing result stale. Do not mark a visual, functional, build, or signing check passed from code, a local build, or a desktop run. A visual check needs a rendered capture |
 | `docs/publishchanges.md` | Store update steps: version rules, package identity, packaging, and Partner Center upload |
 | `docs/release-notes-*.md` | A specific published version. Leave old notes as written unless the user asks for release documentation |
 
